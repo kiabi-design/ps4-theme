@@ -1,0 +1,41 @@
+name: PS4ThemeStudio
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CLANG_CXX_LANGUAGE_STANDARD: c++17
+    CLANG_CXX_LIBRARY: libc++
+    GCC_ENABLE_CPP_EXCEPTIONS: YES
+    GCC_ENABLE_CPP_RTTI: YES
+    CLANG_WARN_DOCUMENTATION_COMMENTS: NO
+    GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+targets:
+  PS4ThemeStudio:
+    type: application
+    platform: iOS
+    sources:
+      - path: PS4ThemeStudio
+        excludes:
+          - Info.plist
+      - path: ../core
+        excludes:
+          - CMakeLists.txt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.ps4themestudio
+        PRODUCT_NAME: PS4ThemeStudio
+        SWIFT_OBJC_BRIDGING_HEADER: PS4ThemeStudio/Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/../core/capi
+          - $(SRCROOT)/../core/pkg_engine
+          - $(SRCROOT)/../core/at9
+          - $(SRCROOT)/../core/kvag
+          - $(SRCROOT)/../core/vag
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ARCHS: arm64
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: PS4ThemeStudio/Info.plist
