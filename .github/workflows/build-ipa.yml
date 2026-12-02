@@ -16,7 +16,7 @@ jobs:
 
   ipa:
     name: Build IPA (macOS)
-    runs-on: macos-14
+    runs-on: macos-latest
     needs: core-smoke
     steps:
       - uses: actions/checkout@v4
