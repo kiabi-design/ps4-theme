@@ -1,0 +1,165 @@
+import SwiftUI
+
+enum Route: Hashable {
+    case project(URL)
+    case settings
+    case vag
+}
+
+/// Root navigation: Home -> project editor / settings / VAG converters (same pages as the Android app).
+struct RootView: View {
+    @EnvironmentObject var settings: ThemeSettings
+    @EnvironmentObject var library: ProjectLibrary
+    @State private var path: [Route] = []
+    @State private var showCreate = false
+    @State private var newName = ""
+    @State private var errorText: String?
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            HomeView(path: $path, showCreate: $showCreate)
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .project(let url): ProjectView(url: url).studioMenu(path: $path, showCreate: $showCreate)
+                    case .settings: SettingsView().studioMenu(path: $path, showCreate: $showCreate)
+                    case .vag: VagConvertersView().studioMenu(path: $path, showCreate: $showCreate)
+                    }
+                }
+        }
+        .alert(settings.tr("Crear tema nuevo"), isPresented: $showCreate) {
+            TextField(settings.tr("Nombre del tema"), text: $newName)
+            Button(settings.tr("Crear")) { create() }
+            Button(settings.tr("Cancelar"), role: .cancel) {}
+        } message: {
+            Text(settings.tr("La aplicación creará una carpeta con este nombre dentro de Theme Studio Files/theme files/."))
+        }
+        .alert(settings.tr("Aviso"), isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            Button(settings.tr("Aceptar"), role: .cancel) {}
+        } message: { Text(settings.tr(errorText ?? "")) }
+        .onChange(of: showCreate) { shown in if shown { newName = "" } }
+    }
+
+    private func create() {
+        do {
+            let url = try library.create(name: newName)
+            path = [.project(url)]
+        } catch { errorText = error.localizedDescription }
+    }
+}
+
+/// The "☰ Menú" popup of the Android app.
+struct StudioMenuModifier: ViewModifier {
+    @EnvironmentObject var settings: ThemeSettings
+    @Binding var path: [Route]
+    @Binding var showCreate: Bool
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    Button { path = [] } label: { Text(settings.tr("⌂  Mis temas")) }
+                    Button { path = []; showCreate = true } label: { Text(settings.tr("＋  Crear tema")) }
+                    Button { path = [.vag] } label: { Text(settings.tr("♫  Convertidores VAG")) }
+                    Button { path = [.settings] } label: { Text(settings.tr("⚙  Configuración")) }
+                } label: {
+                    Text(settings.tr("☰ Menú")).font(.system(size: 14, weight: .bold))
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func studioMenu(path: Binding<[Route]>, showCreate: Binding<Bool>) -> some View {
+        modifier(StudioMenuModifier(path: path, showCreate: showCreate))
+    }
+}
+
+struct HomeView: View {
+    @EnvironmentObject var settings: ThemeSettings
+    @EnvironmentObject var library: ProjectLibrary
+    @Binding var path: [Route]
+    @Binding var showCreate: Bool
+    @State private var renameTarget: ProjectLibrary.Entry?
+    @State private var renameText = ""
+    @State private var deleteTarget: ProjectLibrary.Entry?
+    @State private var errorText: String?
+
+    var body: some View {
+        StudioPage {
+            StudioHero()
+
+            if library.entries.isEmpty {
+                SectionTitle("COMIENZA AQUÍ")
+                ActionButton(title: "＋  Crear tema", primary: true) { showCreate = true }
+                ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
+                ActionButton(title: "↻  Recargar temas") { library.reload() }
+                InfoCard(title: "Tu galería está vacía",
+                         text: "Crea tu primer tema estático o prepara archivos de audio para tus temas.")
+            } else {
+                HStack(spacing: 10) {
+                    ActionButton(title: "＋ Crear tema", primary: true) { showCreate = true }
+                    ActionButton(title: "♫ Convertidores VAG") { path.append(.vag) }
+                }
+                SectionTitle("MIS TEMAS")
+                Text("\(library.entries.count) " + settings.tr(library.entries.count == 1 ? "tema guardado" : "temas guardados"))
+                    .font(.system(size: 12)).foregroundStyle(settings.muted)
+                ActionButton(title: "↻  Recargar temas") { library.reload() }
+                ForEach(library.entries) { entry in
+                    projectCard(entry)
+                }
+            }
+
+            InfoCard(title: "Biblioteca local", text: Storage.projectsDir.path, translateText: false)
+                .padding(.top, 8)
+            Text(settings.tr("Almacenamiento listo") + " · " + settings.tr(settings.base.name))
+                .font(.system(size: 11)).foregroundStyle(settings.accent)
+        }
+        .navigationTitle("PS4 Theme Studio")
+        .navigationBarTitleDisplayMode(.inline)
+        .studioMenu(path: $path, showCreate: $showCreate)
+        .onAppear { library.reload() }
+        .alert(settings.tr("Cambiar nombre del tema"), isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField(settings.tr("Nombre del tema"), text: $renameText)
+            Button(settings.tr("Guardar")) {
+                if let t = renameTarget {
+                    do { try library.rename(t.url, to: renameText) } catch { errorText = error.localizedDescription }
+                }
+            }
+            Button(settings.tr("Cancelar"), role: .cancel) {}
+        }
+        .alert(settings.tr("Eliminar tema"), isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })) {
+            Button(settings.tr("Eliminar"), role: .destructive) {
+                if let t = deleteTarget {
+                    do { try library.delete(t.url) } catch { errorText = "No se pudo eliminar el tema completo." }
+                }
+            }
+            Button(settings.tr("Cancelar"), role: .cancel) {}
+        } message: { Text(deleteTarget?.name ?? "") }
+        .alert(settings.tr("Aviso"), isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+            Button(settings.tr("Aceptar"), role: .cancel) {}
+        } message: { Text(settings.tr(errorText ?? "")) }
+    }
+
+    private func projectCard(_ entry: ProjectLibrary.Entry) -> some View {
+        Button { path.append(.project(entry.url)) } label: {
+            Card {
+                HStack(spacing: 12) {
+                    Image(systemName: "paintpalette.fill").font(.system(size: 22)).foregroundStyle(settings.accent)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.name).font(.system(size: 16, weight: .bold)).foregroundStyle(settings.text)
+                        Text(entry.updated.isEmpty ? settings.tr("Abrir tema") : String(entry.updated.prefix(10)))
+                            .font(.system(size: 11)).foregroundStyle(settings.muted)
+                    }
+                    Spacer()
+                    Image(systemName: settings.isRTL ? "chevron.left" : "chevron.right").foregroundStyle(settings.muted)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button { renameText = entry.name; renameTarget = entry } label: { Text(settings.tr("Cambiar nombre del tema")) }
+            Button(role: .destructive) { deleteTarget = entry } label: { Text(settings.tr("Eliminar tema")) }
+        }
+    }
+}

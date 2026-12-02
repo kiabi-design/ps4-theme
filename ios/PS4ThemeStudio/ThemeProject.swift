@@ -10,9 +10,14 @@ enum Storage {
     }
     static var projectsDir: URL { root.appendingPathComponent("theme files", isDirectory: true) }
     static var pkgDir: URL { root.appendingPathComponent("PKG Themes", isDirectory: true) }
+    static var gp4Dir: URL { root.appendingPathComponent("GP4 Theme Files", isDirectory: true) }
+    static var vagRoot: URL { root.appendingPathComponent("VAG Files", isDirectory: true) }
+    static var vagMusicDir: URL { vagRoot.appendingPathComponent("VAG Music Theme", isDirectory: true) }
+    static var vagNavDir: URL { vagRoot.appendingPathComponent("VAG Navigation", isDirectory: true) }
+    static var appSettingsDir: URL { root.appendingPathComponent(".app-settings", isDirectory: true) }
 
     static func ensure() {
-        for u in [root, projectsDir, pkgDir] {
+        for u in [root, projectsDir, pkgDir, gp4Dir, vagMusicDir, vagNavDir] {
             try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         }
     }
@@ -109,12 +114,12 @@ final class ThemeProject: ObservableObject, Identifiable {
         let name = raw.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         guard Validation.isValidProjectName(name) else {
-            throw ThemeError.message("Имя: 1–64 символа, латиница, цифры, пробел, «-», «.», «_».")
+            throw ThemeError.message("Usa de 1 a 64 caracteres: letras, números, espacios, guion, punto o guion bajo.")
         }
         Storage.ensure()
         let url = Storage.projectsDir.appendingPathComponent(name, isDirectory: true)
         guard !FileManager.default.fileExists(atPath: url.path) else {
-            throw ThemeError.message("Проект «\(name)» уже существует.")
+            throw ThemeError.message("Ya existe un tema con ese nombre.")
         }
         let fm = FileManager.default
         do {
@@ -178,7 +183,7 @@ final class ThemeProject: ObservableObject, Identifiable {
         } else if let r = text.range(of: "</theme>") {
             text.replaceSubrange(r, with: "    <\(tag)>\(value)</\(tag)>\n</theme>")
         } else {
-            throw ThemeError.message("theme.xml повреждён.")
+            throw ThemeError.message("El archivo theme.xml está dañado.")
         }
         try text.write(to: xmlURL, atomically: true, encoding: .utf8)
         bump()
@@ -194,12 +199,23 @@ final class ThemeProject: ObservableObject, Identifiable {
     func validateIdentity() throws {
         titleId = titleId.trimmingCharacters(in: .whitespaces).uppercased()
         contentId = contentId.trimmingCharacters(in: .whitespaces).uppercased()
+        provider = provider.trimmingCharacters(in: .whitespaces)
         guard Validation.isValidTitleId(titleId) else {
-            throw ThemeError.message("Title ID должен выглядеть как CUSA12345.")
+            throw ThemeError.message("Title ID no válido. Usa 4 letras y 5 números, por ejemplo CUSA12345.")
+        }
+        guard contentId.range(of: "^[A-Z0-9]{6}-[A-Z]{4}[0-9]{5}_00-[A-Z0-9]{16}$", options: .regularExpression) != nil else {
+            throw ThemeError.message("Content ID no válido. Revisa su formato de 36 caracteres.")
         }
         guard Validation.isValidContentId(contentId, titleId: titleId) else {
-            throw ThemeError.message("Content ID: XXXXXX-CUSA12345_00-XXXXXXXXXXXXXXXX (36 символов, Title ID внутри).")
+            throw ThemeError.message("El Title ID dentro del Content ID debe coincidir exactamente.")
         }
+        guard (1...127).contains(provider.utf8.count) else {
+            throw ThemeError.message("El nombre del creador debe ocupar entre 1 y 127 bytes UTF-8.")
+        }
+    }
+
+    func suggestContentId() {
+        contentId = Validation.suggestedContentId(titleId: titleId.uppercased(), themeName: name)
     }
 
     // MARK: Images
@@ -225,7 +241,7 @@ final class ThemeProject: ObservableObject, Identifiable {
         try data.write(to: dest, options: .atomic)
         guard let size = ImageRender.pixelSize(of: dest), Int(size.width) == width, Int(size.height) == height else {
             try? FileManager.default.removeItem(at: dest)
-            throw ThemeError.message("Не удалось проверить размер PNG \(rel).")
+            throw ThemeError.message("La imagen procesada tiene dimensiones inválidas.")
         }
     }
 
@@ -238,7 +254,7 @@ final class ThemeProject: ObservableObject, Identifiable {
         let candidates = ["texture/background/homescreen.png", "texture/background/background_home.png"]
         guard let src = candidates.first(where: { exists($0) }),
               let image = UIImage(contentsOfFile: file(src).path) else {
-            throw ThemeError.message("Сначала задайте фон главного экрана.")
+            throw ThemeError.message("Configura primero el fondo del menú principal.")
         }
         try write(try ImageRender.png(image, width: 1920, height: 1080, fit: .cover),
                   to: "sce_sys/pic1.png", width: 1920, height: 1080)
@@ -290,6 +306,20 @@ final class ThemeProject: ObservableObject, Identifiable {
         let s = name.replacingOccurrences(of: "[^A-Za-z0-9_-]+", with: "_", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: "_"))
         return s.isEmpty ? "Theme" : s
+    }
+
+    /// Writes the .gp4 manifest to Theme Studio Files/GP4 Theme Files/<theme>/.
+    func generateGp4() throws -> URL {
+        try validateIdentity()
+        try saveManifest()
+        try regenerateParamSfo().throwIfFailed()
+        try ensurePackageImages()
+        let dir = Storage.gp4Dir.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let out = dir.appendingPathComponent("\(safeName).gp4")
+        try? FileManager.default.removeItem(at: out)
+        try Native.generateGp4(root: url.path, output: out.path, contentId: contentId).throwIfFailed()
+        return out
     }
 
     /// Same sequence as the Android app: SFO -> package images -> GP4 -> outer PFS -> PKG.

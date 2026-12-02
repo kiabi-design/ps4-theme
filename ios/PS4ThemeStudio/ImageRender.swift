@@ -10,7 +10,7 @@ enum ImageRender {
         format.opaque = false
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let src = image.size
-        guard src.width > 0, src.height > 0 else { throw ThemeError.message("Пустое изображение.") }
+        guard src.width > 0, src.height > 0 else { throw ThemeError.message("La imagen seleccionada está vacía.") }
         let scale = fit == .cover ? max(size.width / src.width, size.height / src.height)
                                   : min(size.width / src.width, size.height / src.height)
         let dw = src.width * scale, dh = src.height * scale

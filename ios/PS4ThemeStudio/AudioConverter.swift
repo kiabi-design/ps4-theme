@@ -13,7 +13,7 @@ enum AudioConverter {
               let outFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: inFormat.sampleRate,
                                             channels: AVAudioChannelCount(channels), interleaved: true),
               let converter = AVAudioConverter(from: inFormat, to: outFormat) else {
-            throw ThemeError.message("Неподдерживаемый формат аудио.")
+            throw ThemeError.message("El audio no coincide con el formato requerido.")
         }
         FileManager.default.createFile(atPath: output.path, contents: nil)
         let handle = try FileHandle(forWritingTo: output)
@@ -22,7 +22,7 @@ enum AudioConverter {
         let capacity: AVAudioFrameCount = 16384
         guard let inBuf = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: capacity),
               let outBuf = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: capacity) else {
-            throw ThemeError.message("Не удалось выделить буфер аудио.")
+            throw ThemeError.message("No se pudo preparar la muestra de audio.")
         }
         var total = 0
         while file.framePosition < file.length {
@@ -37,15 +37,15 @@ enum AudioConverter {
                 inStatus.pointee = .haveData
                 return inBuf
             }
-            if status == .error { throw convError ?? ThemeError.message("Ошибка декодирования аудио.") }
+            if status == .error { throw convError ?? ThemeError.message("No se pudo preparar la muestra de audio.") }
             let bytes = Int(outBuf.frameLength) * channels * 2
             if bytes > 0, let p = outBuf.int16ChannelData?[0] {
                 handle.write(Data(bytes: p, count: bytes))
                 total += bytes
             }
-            if total > 256 * 1024 * 1024 { throw ThemeError.message("Аудио слишком длинное (лимит 256 МБ PCM).") }
+            if total > 256 * 1024 * 1024 { throw ThemeError.message("El audio supera el límite de 64 MiB del motor nativo.") }
         }
-        guard total > 0 else { throw ThemeError.message("Файл не содержит аудио.") }
+        guard total > 0 else { throw ThemeError.message("El archivo seleccionado está vacío.") }
         return Decoded(rate: Int(inFormat.sampleRate), channels: channels)
     }
 

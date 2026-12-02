@@ -38,20 +38,20 @@ struct ThemeSlot: Identifiable, Hashable {
     }
 
     static let backgrounds: [ThemeSlot] = [
-        background("background_home", "Фон главного экрана", "homescreen"),
-        background("background_functions", "Фон экрана функций", "functionscreen"),
+        background("background_home", "Cambiar fondo principal", "homescreen"),
+        background("background_functions", "Cambiar fondo funciones", "functionscreen"),
     ]
     static let contentIcons: [ThemeSlot] = [
-        content("browser", "Браузер"), content("disc", "Диск"), content("discoverlay", "Слой диска"),
-        content("folder", "Папка"), content("gallery", "Галерея"), content("library", "Библиотека"),
+        content("browser", "Navegador"), content("disc", "Disco"), content("discoverlay", "Capa del disco"),
+        content("folder", "Carpeta"), content("gallery", "Galería"), content("library", "Biblioteca"),
         content("livefromps", "Live from PlayStation"), content("shareplay", "Share Play"),
-        content("tvvideo", "ТВ и видео"), content("usbmusic", "USB-музыка"),
+        content("tvvideo", "TV y vídeo"), content("usbmusic", "Música USB"),
     ]
     static let functionIcons: [ThemeSlot] = [
-        function("notification", "Уведомления"), function("community", "Сообщества"),
-        function("friend", "Друзья"), function("event", "События"), function("message", "Сообщения"),
-        function("party", "Вечеринка"), function("trophy", "Трофеи"), function("setting", "Настройки"),
-        function("power", "Питание"),
+        function("notification", "Notificaciones"), function("community", "Comunidades"),
+        function("friend", "Amigos"), function("event", "Eventos"), function("message", "Mensajes"),
+        function("party", "Fiesta"), function("trophy", "Trofeos"), function("setting", "Ajustes"),
+        function("power", "Alimentación"),
     ]
 }
 
@@ -61,10 +61,10 @@ struct SoundSlot: Identifiable, Hashable {
     let outputName: String
     let isHomeMusic: Bool
 
-    static let home = SoundSlot(id: "home", title: "Музыка главного экрана", outputName: "bgm_home.at9", isHomeMusic: true)
+    static let home = SoundSlot(id: "home", title: "Música de inicio", outputName: "bgm_home.at9", isHomeMusic: true)
     static let navigation: [SoundSlot] = [
-        SoundSlot(id: "cursor", title: "Курсор", outputName: "se_cursor.vag", isHomeMusic: false),
-        SoundSlot(id: "decide", title: "Подтвердить", outputName: "se_decide.vag", isHomeMusic: false),
-        SoundSlot(id: "cancel", title: "Отмена", outputName: "se_cancel.vag", isHomeMusic: false),
+        SoundSlot(id: "cursor", title: "Mover el cursor", outputName: "se_cursor.vag", isHomeMusic: false),
+        SoundSlot(id: "decide", title: "Aceptar / confirmar", outputName: "se_decide.vag", isHomeMusic: false),
+        SoundSlot(id: "cancel", title: "Cancelar / regresar", outputName: "se_cancel.vag", isHomeMusic: false),
     ]
 }
