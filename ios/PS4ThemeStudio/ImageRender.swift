@@ -62,9 +62,9 @@ extension UIImage {
         var colorCounts: [UInt32: Int] = [:]
 
         // Sample every 4th pixel for performance
-        let stride = 4
-        for y in stride(from: 0, to: height, by: stride) {
-            for x in stride(from: 0, to: width, by: stride) {
+        let step = 4
+        for y in stride(from: 0, to: height, by: step) {
+            for x in stride(from: 0, to: width, by: step) {
                 let offset = (y * width + x) * bytesPerPixel
                 let r = buffer[offset]
                 let g = buffer[offset + 1]
