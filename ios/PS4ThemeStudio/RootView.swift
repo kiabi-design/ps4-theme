@@ -84,6 +84,7 @@ struct HomeView: View {
     @State private var renameText = ""
     @State private var deleteTarget: ProjectLibrary.Entry?
     @State private var errorText: String?
+    @State private var showImport = false
 
     var body: some View {
         StudioPage {
@@ -100,6 +101,7 @@ struct HomeView: View {
                 HStack(spacing: 10) {
                     ActionButton(title: "＋ Crear tema", primary: true) { showCreate = true }
                     ActionButton(title: "♫ Convertidores VAG") { path.append(.vag) }
+                    ActionButton(title: "📥 Importar") { showImport = true }
                 }
                 SectionTitle("MIS TEMAS")
                 Text("\(library.entries.count) " + settings.tr(library.entries.count == 1 ? "tema guardado" : "temas guardados"))
@@ -119,6 +121,19 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .studioMenu(path: $path, showCreate: $showCreate)
         .onAppear { library.reload() }
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.data, .folder, .package], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                do {
+                    let imported = try library.importTheme(from: url)
+                    path = [.project(imported)]
+                } catch { errorText = error.localizedDescription }
+                if scoped { url.stopAccessingSecurityScopedResource() }
+            case .failure(let e): errorText = e.localizedDescription
+            }
+        }
         .alert(settings.tr("Cambiar nombre del tema"), isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField(settings.tr("Nombre del tema"), text: $renameText)
             Button(settings.tr("Guardar")) {

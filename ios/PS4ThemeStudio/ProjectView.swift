@@ -13,7 +13,10 @@ struct ProjectView: View {
     @State private var showAudioImporter = false
     @State private var themeColor = 0
     @State private var colors: [String: Color] = [:]
-    @State private var open: Set<String> = ["backgrounds", "build"]
+    @State private var open: Set<String> = ["backgrounds", "build", "preview"]
+    @State private var exportFormat: ExportFormat = .pkg
+    @State private var showExportSheet = false
+    @State private var exportedFile: URL?
 
     init(url: URL) { _project = StateObject(wrappedValue: ThemeProject(url: url)) }
 
@@ -30,6 +33,18 @@ struct ProjectView: View {
         "Azul (predeterminado)", "Rosa", "Rojo", "Azul marino",
         "Gris oscuro", "Dorado", "Azul acero claro", "Morado",
     ]
+
+    private enum ExportFormat: String, CaseIterable, Identifiable {
+        case pkg = "PKG"
+        case html = "HTML (предпросмотр)"
+        var id: String { rawValue }
+        var icon: String { self == .pkg ? "cube.box.fill" : "doc.richtext.fill" }
+        var description: String {
+            self == .pkg
+                ? "Устанавливаемый пакет для PS4 (требует прошивку)"
+                : "Веб-страница для просмотра в браузере телефона/ПК"
+        }
+    }
 
     var body: some View {
         StudioPage {
@@ -103,22 +118,53 @@ struct ProjectView: View {
                 Text(settings.tr("El nombre del creador se guarda en PROVIDER dentro de sce_sys/param.sfo. El valor inicial es PS4 Theme Studio y puedes cambiarlo."))
                     .font(.system(size: 10)).foregroundStyle(settings.muted)
             }
-            section("build", "COMPILACIÓN", "Genera los metadatos, el manifiesto GP4 o el paquete PKG del tema.") {
-                ActionButton(title: "1 · Generar PARAM.SFO", disabled: project.busy) {
-                    run {
-                        try project.validateIdentity()
-                        try project.saveManifest()
-                        try project.regenerateParamSfo().throwIfFailed()
-                        return "Identidad guardada y PARAM.SFO actualizado."
+            section("preview", "ПРЕДВАРИТЕЛЬНЫЙ ПРОСМОТР", "Посмотрите, как тема будет выглядеть на PS4, и экспортируйте") {
+                // Format picker
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(settings.tr("Формат экспорта")).font(.system(size: 14, weight: .semibold)).foregroundStyle(settings.text)
+                    Picker("", selection: $exportFormat) {
+                        ForEach(ExportFormat.allCases) { fmt in
+                            Label(fmt.rawValue, systemImage: fmt.icon).tag(fmt)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(settings.tr(exportFormat.description)).font(.system(size: 11)).foregroundStyle(settings.muted)
+                }
+
+                // Preview button
+                ActionButton(title: "Открыть превью в браузере", disabled: project.busy) {
+                    do {
+                        let url = try project.exportHtmlPreview()
+                        exportedFile = url
+                        showExportSheet = true
+                    } catch { message = error.localizedDescription }
+                }
+
+                // Export button (PKG or HTML)
+                ActionButton(title: exportFormat == .pkg ? "3 · Generar PKG" : "Экспортировать HTML", primary: true, disabled: project.busy) {
+                    if exportFormat == .pkg { buildPkg() }
+                    else {
+                        do {
+                            let url = try project.exportHtmlPreview()
+                            exportedFile = url
+                            showExportSheet = true
+                            message = "HTML-превью сохранено: \(url.lastPathComponent)"
+                        } catch { message = error.localizedDescription }
                     }
                 }
-                ActionButton(title: "2 · Generar GP4 (opcional)", disabled: project.busy) { buildGp4() }
-                ActionButton(title: "3 · Generar PKG", primary: true, disabled: project.busy) { buildPkg() }
+
                 if project.busy { HStack { ProgressView(); Text(settings.tr("No cierres la aplicación.")).foregroundStyle(settings.muted).font(.system(size: 12)) } }
-                if let pkg = project.lastPkg {
+                if let pkg = project.lastPkg, exportFormat == .pkg {
                     Text(pkg.lastPathComponent).font(.system(size: 12, weight: .bold)).foregroundStyle(settings.text)
                     ShareLink(item: pkg) {
                         Label(settings.tr("Enviar / guardar PKG"), systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(StudioButtonStyle(settings: settings))
+                }
+                if let html = exportedFile, exportFormat == .html {
+                    Text(html.lastPathComponent).font(.system(size: 12, weight: .bold)).foregroundStyle(settings.text)
+                    ShareLink(item: html) {
+                        Label(settings.tr("Открыть / поделиться HTML"), systemImage: "square.and.arrow.up")
                     }
                     .buttonStyle(StudioButtonStyle(settings: settings))
                 }
@@ -126,6 +172,19 @@ struct ProjectView: View {
                     Text(settings.tr(project.log)).font(.system(size: 10, design: .monospaced)).foregroundStyle(settings.muted)
                 }
                 Text(settings.tr("Generar GP4 guarda el archivo .gp4 en GP4 Theme Files. Generar PKG construye el GP4 internamente y no conserva ese manifiesto por separado."))
+                    .font(.system(size: 10)).foregroundStyle(settings.muted)
+                Text(settings.tr("HTML-превью можно открыть в любом браузере (Safari, Chrome) на телефоне или ПК — оно показывает макет PS4 с вашими цветами, фонами и иконками."))
+                    .font(.system(size: 10)).foregroundStyle(settings.accent)
+            }
+            // Icons auto-generation section
+            section("icons", "АВТОГЕНЕРАЦИЯ ИКОНОК", "Создать иконки функций и контента в стиле фона") {
+                ActionButton(title: "Сгенерировать иконки из фона меню", disabled: project.busy) {
+                    run {
+                        try project.autoGenerateIconsFromBackground()
+                        return "Иконки функций и контента созданы в стиле вашего фона."
+                    }
+                }
+                Text(settings.tr("Анализирует доминирующие цвета фона главного меню и создаёт единообразные иконки для всех слотов функций и контента. Существующие иконки будут заменены."))
                     .font(.system(size: 10)).foregroundStyle(settings.muted)
             }
         }

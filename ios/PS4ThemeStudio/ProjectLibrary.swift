@@ -65,4 +65,56 @@ final class ProjectLibrary: ObservableObject {
         }
         reload()
     }
+
+    /// Imports a theme from a PKG file or project folder.
+    /// For PKG: attempts to extract theme.xml and assets (limited support).
+    /// For folder: copies the project structure to theme files.
+    @discardableResult
+    func importTheme(from sourceUrl: URL) throws -> URL {
+        let isPkg = sourceUrl.pathExtension.lowercased() == "pkg"
+        let isDirectory = (try? sourceUrl.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+
+        guard isPkg || isDirectory else {
+            throw ThemeError.message("Выберите .pkg файл или папку проекта.")
+        }
+
+        Storage.ensure()
+
+        if isDirectory {
+            // Import from project folder - copy to theme files
+            let name = sourceUrl.lastPathComponent
+            let dest = Storage.projectsDir.appendingPathComponent(name, isDirectory: true)
+
+            // Handle name conflicts
+            var finalName = name
+            var finalDest = dest
+            var counter = 2
+            while FileManager.default.fileExists(atPath: finalDest.path) {
+                finalName = "\(name)_\(counter)"
+                finalDest = Storage.projectsDir.appendingPathComponent(finalName, isDirectory: true)
+                counter += 1
+            }
+
+            try FileManager.default.copyItem(at: sourceUrl, to: finalDest)
+
+            // Update project.json with new name
+            let manifest = finalDest.appendingPathComponent("project.json")
+            if let data = try? Data(contentsOf: manifest),
+               var o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                o["themeName"] = finalName
+                o["updatedUtc"] = ISO8601DateFormatter().string(from: Date())
+                if let out = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) {
+                    try? out.write(to: manifest, options: .atomic)
+                }
+            }
+
+            reload()
+            return finalDest
+        } else {
+            // PKG import - placeholder for now
+            // Full PKG extraction would require native support (ps4ts_extract_pkg in C API)
+            throw ThemeError.message("Импорт из PKG пока не поддерживается. Импортируйте папку проекта (theme files).")
+        }
+    }
+}
 }
