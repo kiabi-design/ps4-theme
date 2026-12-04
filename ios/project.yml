@@ -1,6 +1,6 @@
 name: PS4ThemeStudio
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: com.ps4theme
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -26,7 +26,7 @@ targets:
           - CMakeLists.txt
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.ps4themestudio
+        PRODUCT_BUNDLE_IDENTIFIER: com.ps4theme.studio
         PRODUCT_NAME: PS4ThemeStudio
         SWIFT_OBJC_BRIDGING_HEADER: PS4ThemeStudio/Bridging-Header.h
         HEADER_SEARCH_PATHS:
@@ -41,3 +41,4 @@ targets:
         INFOPLIST_FILE: PS4ThemeStudio/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: PS4ThemeStudio/PS4ThemeStudio.entitlements
