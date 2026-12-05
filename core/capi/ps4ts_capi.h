@@ -38,6 +38,12 @@ char *ps4ts_encode_kvag(const char *pcm_path, const char *output_path,
 char *ps4ts_encode_vagp(const char *pcm_path, const char *output_path,
                         int input_rate, int input_channels, const char *sound_name);
 
+/* --- Import --- */
+/* Extracts a fake/debug theme PKG into dest_dir (project folder layout).
+ * passcode: NULL/"" = default 32 zeros. Returns
+ * "OK|files=N|bytes=M|themexml=0/1|title=..|titleId=..|contentId=.." or "ERROR|reason". */
+char *ps4ts_import_pkg(const char *pkg_path, const char *dest_dir, const char *passcode);
+
 #ifdef __cplusplus
 }
 #endif
