@@ -29,4 +29,16 @@ enum ImageRender {
               let h = props[kCGImagePropertyPixelHeight] as? Int else { return nil }
         return CGSize(width: w, height: h)
     }
+
+    /// Fast down-scaled decode (keeps memory low for the live preview).
+    static func thumbnail(_ url: URL, maxPixel: Int) -> UIImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
+    }
 }

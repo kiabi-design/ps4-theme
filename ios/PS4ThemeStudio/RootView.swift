@@ -14,18 +14,19 @@ struct RootView: View {
     @State private var path: [Route] = []
     @State private var showCreate = false
     @State private var showImport = false
+    @State private var showPhoto = false
     @State private var importing = false
     @State private var newName = ""
     @State private var errorText: String?
 
     var body: some View {
         NavigationStack(path: $path) {
-            HomeView(path: $path, showCreate: $showCreate, showImport: $showImport)
+            HomeView(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .project(let url): ProjectView(url: url).studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
-                    case .settings: SettingsView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
-                    case .vag: VagConvertersView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
+                    case .project(let url): ProjectView(url: url).studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
+                    case .settings: SettingsView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
+                    case .vag: VagConvertersView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
                     }
                 }
         }
@@ -41,6 +42,11 @@ struct RootView: View {
         } message: { Text(settings.tr(errorText ?? "")) }
         .onChange(of: showCreate) { shown in if shown { newName = "" } }
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.item]) { importPkg($0) }
+        .sheet(isPresented: $showPhoto) {
+            PhotoThemeView { url in path = [.project(url)] }
+                .environmentObject(settings)
+                .environmentObject(library)
+        }
         .overlay {
             if importing {
                 ZStack {
@@ -94,6 +100,7 @@ struct StudioMenuModifier: ViewModifier {
     @Binding var path: [Route]
     @Binding var showCreate: Bool
     @Binding var showImport: Bool
+    @Binding var showPhoto: Bool
 
     func body(content: Content) -> some View {
         content.toolbar {
@@ -101,6 +108,7 @@ struct StudioMenuModifier: ViewModifier {
                 Menu {
                     Button { path = [] } label: { Text(settings.tr("⌂  Mis temas")) }
                     Button { path = []; showCreate = true } label: { Text(settings.tr("＋  Crear tema")) }
+                    Button { path = []; showPhoto = true } label: { Text(settings.tr("✨  Tema desde una foto")) }
                     Button { path = []; showImport = true } label: { Text(settings.tr("⤓  Importar PKG")) }
                     Button { path = [.vag] } label: { Text(settings.tr("♫  Convertidores VAG")) }
                     Button { path = [.settings] } label: { Text(settings.tr("⚙  Configuración")) }
@@ -113,8 +121,8 @@ struct StudioMenuModifier: ViewModifier {
 }
 
 extension View {
-    func studioMenu(path: Binding<[Route]>, showCreate: Binding<Bool>, showImport: Binding<Bool>) -> some View {
-        modifier(StudioMenuModifier(path: path, showCreate: showCreate, showImport: showImport))
+    func studioMenu(path: Binding<[Route]>, showCreate: Binding<Bool>, showImport: Binding<Bool>, showPhoto: Binding<Bool>) -> some View {
+        modifier(StudioMenuModifier(path: path, showCreate: showCreate, showImport: showImport, showPhoto: showPhoto))
     }
 }
 
@@ -124,6 +132,7 @@ struct HomeView: View {
     @Binding var path: [Route]
     @Binding var showCreate: Bool
     @Binding var showImport: Bool
+    @Binding var showPhoto: Bool
     @State private var renameTarget: ProjectLibrary.Entry?
     @State private var renameText = ""
     @State private var deleteTarget: ProjectLibrary.Entry?
@@ -135,15 +144,17 @@ struct HomeView: View {
 
             if library.entries.isEmpty {
                 SectionTitle("COMIENZA AQUÍ")
-                ActionButton(title: "＋  Crear tema", primary: true) { showCreate = true }
+                ActionButton(title: "✨  Tema desde una foto", primary: true) { showPhoto = true }
+                ActionButton(title: "＋  Crear tema") { showCreate = true }
                 ActionButton(title: "⤓  Importar PKG") { showImport = true }
                 ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
                 ActionButton(title: "↻  Recargar temas") { library.reload() }
                 InfoCard(title: "Tu galería está vacía",
                          text: "Crea tu primer tema estático o prepara archivos de audio para tus temas.")
             } else {
+                ActionButton(title: "✨  Tema desde una foto", primary: true) { showPhoto = true }
                 HStack(spacing: 10) {
-                    ActionButton(title: "＋ Crear tema", primary: true) { showCreate = true }
+                    ActionButton(title: "＋ Crear tema") { showCreate = true }
                     ActionButton(title: "⤓ Importar PKG") { showImport = true }
                 }
                 ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
@@ -163,7 +174,7 @@ struct HomeView: View {
         }
         .navigationTitle("PS4 Theme Studio")
         .navigationBarTitleDisplayMode(.inline)
-        .studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
+        .studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
         .onAppear { library.reload() }
         .alert(settings.tr("Cambiar nombre del tema"), isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField(settings.tr("Nombre del tema"), text: $renameText)

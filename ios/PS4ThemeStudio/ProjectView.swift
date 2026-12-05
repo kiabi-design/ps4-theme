@@ -19,6 +19,9 @@ struct ProjectView: View {
     @State private var previewFile: URL?
     @State private var previewHTML: String?
     @State private var showPreview = false
+    @State private var pinPreview = false
+    @State private var previousColors: [(String, String)]?
+    @State private var autoSummary: String?
 
     init(url: URL) { _project = StateObject(wrappedValue: ThemeProject(url: url)) }
 
@@ -38,6 +41,21 @@ struct ProjectView: View {
             Text(settings.tr("Editor de temas")).font(.system(size: 22, weight: .heavy)).foregroundStyle(settings.text)
             Text(settings.tr("Los cambios se guardan dentro del tema seleccionado y permanecen disponibles sin internet. Esta vista es una recreación visual, no una emulación del firmware."))
                 .font(.system(size: 12)).foregroundStyle(settings.muted)
+
+            if !pinPreview {
+                Card {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(settings.tr("VISTA PREVIA EN VIVO")).font(.system(size: 12, weight: .bold)).tracking(1.4)
+                                .foregroundStyle(settings.accent)
+                            Spacer()
+                            Button(settings.tr("Fijar arriba")) { withAnimation { pinPreview = true } }
+                                .font(.system(size: 12, weight: .bold)).foregroundStyle(settings.accent)
+                        }
+                        LivePreview(project: project)
+                    }
+                }
+            }
 
             section("backgrounds", "FONDOS", "Fondo principal y fondo de funciones") {
                 ForEach(ThemeSlot.backgrounds) { slotRow($0) }
@@ -63,6 +81,13 @@ struct ProjectView: View {
                         }
                         Text(settings.tr(opt.desc)).font(.system(size: 10)).foregroundStyle(settings.muted)
                     }
+                }
+                ActionButton(title: "Colores automáticos desde el fondo", primary: true, disabled: project.busy) { autoColors() }
+                if previousColors != nil {
+                    ActionButton(title: "Deshacer colores automáticos") { undoAutoColors() }
+                }
+                if let autoSummary {
+                    Text(settings.tr(autoSummary)).font(.system(size: 11)).foregroundStyle(settings.accent)
                 }
                 Text(settings.tr("Los seis campos de color usan ARGB (#AARRGGBB): AA controla la transparencia y RR/GG/BB los canales rojo, verde y azul. Los cambios se guardan en theme.xml y se incluyen al generar el tema."))
                     .font(.system(size: 10)).foregroundStyle(settings.muted)
@@ -161,6 +186,18 @@ struct ProjectView: View {
         } message: { Text(settings.tr(message ?? "")) }
         .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio, .mp3, .mpeg4Audio, .wav, .item]) { handleAudio($0) }
         .onAppear(perform: loadValues)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if pinPreview {
+                VStack(spacing: 4) {
+                    LivePreview(project: project, compact: true).frame(maxWidth: 420)
+                    Button(settings.tr("Soltar vista previa")) { withAnimation { pinPreview = false } }
+                        .font(.system(size: 11, weight: .bold)).foregroundStyle(settings.accent)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(settings.background.opacity(0.96))
+            }
+        }
         .sheet(isPresented: $showPreview) {
             if let file = previewFile, let html = previewHTML {
                 PreviewSheet(html: html, file: file).environmentObject(settings)
@@ -275,6 +312,32 @@ struct ProjectView: View {
         }
     }
 
+    private func autoColors() {
+        guard let wallpaper = project.homeWallpaper() else {
+            message = "Configura primero el fondo del menú principal."; return
+        }
+        project.busy = true
+        let p = project
+        Task.detached(priority: .userInitiated) {
+            do {
+                let s = ColorSmarts.suggest(for: wallpaper)
+                let before = try ColorSmarts.apply(s, to: p)
+                let summary = String(format: "Contraste del texto %.1f:1 · Color de enfoque %.1f:1", s.textContrast, s.focusContrast)
+                await MainActor.run {
+                    p.busy = false; previousColors = before; autoSummary = summary; loadValues()
+                }
+            } catch {
+                await MainActor.run { p.busy = false; message = error.localizedDescription }
+            }
+        }
+    }
+
+    private func undoAutoColors() {
+        guard let prev = previousColors else { return }
+        do { try ColorSmarts.restore(prev, to: project); previousColors = nil; autoSummary = nil; loadValues() }
+        catch { message = error.localizedDescription }
+    }
+
     private func generateIcons(_ scope: IconScope) {
         project.busy = true
         let p = project, style = iconStyle, overwrite = overwriteIcons
@@ -347,6 +410,7 @@ struct SlotRow: View {
     let slot: ThemeSlot
     let onError: (String) -> Void
     @State private var item: PhotosPickerItem?
+    @State private var pending: UIImage?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -384,10 +448,27 @@ struct SlotRow: View {
                           let image = UIImage(data: data) else {
                         throw ThemeError.message("El archivo seleccionado no contiene una imagen válida.")
                     }
-                    try project.setImage(image, slot: slot)
+                    pending = CropMath.prepared(image)
                 } catch { onError(error.localizedDescription) }
                 item = nil
             }
         }
+        .fullScreenCover(isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            if let img = pending {
+                CropEditor(image: img,
+                           aspect: CGFloat(slot.width) / CGFloat(slot.height),
+                           outW: max(slot.width, slot.altWidth), outH: max(slot.height, slot.altHeight),
+                           allowFit: slot.fit == .contain,
+                           onDone: { store($0) },
+                           onFit: { store(img) },
+                           onCancel: { pending = nil })
+                    .environmentObject(settings)
+            }
+        }
+    }
+
+    private func store(_ image: UIImage) {
+        do { try project.setImage(image, slot: slot) } catch { onError(error.localizedDescription) }
+        pending = nil
     }
 }
