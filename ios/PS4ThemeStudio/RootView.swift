@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum Route: Hashable {
     case project(URL)
@@ -12,17 +13,19 @@ struct RootView: View {
     @EnvironmentObject var library: ProjectLibrary
     @State private var path: [Route] = []
     @State private var showCreate = false
+    @State private var showImport = false
+    @State private var importing = false
     @State private var newName = ""
     @State private var errorText: String?
 
     var body: some View {
         NavigationStack(path: $path) {
-            HomeView(path: $path, showCreate: $showCreate)
+            HomeView(path: $path, showCreate: $showCreate, showImport: $showImport)
                 .navigationDestination(for: Route.self) { route in
                     switch route {
-                    case .project(let url): ProjectView(url: url).studioMenu(path: $path, showCreate: $showCreate)
-                    case .settings: SettingsView().studioMenu(path: $path, showCreate: $showCreate)
-                    case .vag: VagConvertersView().studioMenu(path: $path, showCreate: $showCreate)
+                    case .project(let url): ProjectView(url: url).studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
+                    case .settings: SettingsView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
+                    case .vag: VagConvertersView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
                     }
                 }
         }
@@ -37,6 +40,44 @@ struct RootView: View {
             Button(settings.tr("Aceptar"), role: .cancel) {}
         } message: { Text(settings.tr(errorText ?? "")) }
         .onChange(of: showCreate) { shown in if shown { newName = "" } }
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.item]) { importPkg($0) }
+        .overlay {
+            if importing {
+                ZStack {
+                    Color.black.opacity(0.55).ignoresSafeArea()
+                    VStack(spacing: 12) {
+                        ProgressView().tint(settings.accent)
+                        Text(settings.tr("Importando PKG…")).foregroundStyle(settings.text).font(.system(size: 14, weight: .semibold))
+                        Text(settings.tr("No cierres la aplicación.")).foregroundStyle(settings.muted).font(.system(size: 12))
+                    }
+                    .padding(24)
+                    .background(RoundedRectangle(cornerRadius: 18).fill(settings.card))
+                }
+            }
+        }
+    }
+
+    private func importPkg(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let e): errorText = e.localizedDescription
+        case .success(let url):
+            importing = true
+            Task.detached(priority: .userInitiated) {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let r = try ThemeProject.importPkg(from: url)
+                    await MainActor.run {
+                        importing = false
+                        library.reload()
+                        path = [.project(r.url)]
+                        errorText = "PKG importado correctamente."
+                    }
+                } catch {
+                    await MainActor.run { importing = false; errorText = error.localizedDescription }
+                }
+            }
+        }
     }
 
     private func create() {
@@ -52,6 +93,7 @@ struct StudioMenuModifier: ViewModifier {
     @EnvironmentObject var settings: ThemeSettings
     @Binding var path: [Route]
     @Binding var showCreate: Bool
+    @Binding var showImport: Bool
 
     func body(content: Content) -> some View {
         content.toolbar {
@@ -59,6 +101,7 @@ struct StudioMenuModifier: ViewModifier {
                 Menu {
                     Button { path = [] } label: { Text(settings.tr("⌂  Mis temas")) }
                     Button { path = []; showCreate = true } label: { Text(settings.tr("＋  Crear tema")) }
+                    Button { path = []; showImport = true } label: { Text(settings.tr("⤓  Importar PKG")) }
                     Button { path = [.vag] } label: { Text(settings.tr("♫  Convertidores VAG")) }
                     Button { path = [.settings] } label: { Text(settings.tr("⚙  Configuración")) }
                 } label: {
@@ -70,8 +113,8 @@ struct StudioMenuModifier: ViewModifier {
 }
 
 extension View {
-    func studioMenu(path: Binding<[Route]>, showCreate: Binding<Bool>) -> some View {
-        modifier(StudioMenuModifier(path: path, showCreate: showCreate))
+    func studioMenu(path: Binding<[Route]>, showCreate: Binding<Bool>, showImport: Binding<Bool>) -> some View {
+        modifier(StudioMenuModifier(path: path, showCreate: showCreate, showImport: showImport))
     }
 }
 
@@ -80,6 +123,7 @@ struct HomeView: View {
     @EnvironmentObject var library: ProjectLibrary
     @Binding var path: [Route]
     @Binding var showCreate: Bool
+    @Binding var showImport: Bool
     @State private var renameTarget: ProjectLibrary.Entry?
     @State private var renameText = ""
     @State private var deleteTarget: ProjectLibrary.Entry?
@@ -92,6 +136,7 @@ struct HomeView: View {
             if library.entries.isEmpty {
                 SectionTitle("COMIENZA AQUÍ")
                 ActionButton(title: "＋  Crear tema", primary: true) { showCreate = true }
+                ActionButton(title: "⤓  Importar PKG") { showImport = true }
                 ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
                 ActionButton(title: "↻  Recargar temas") { library.reload() }
                 InfoCard(title: "Tu galería está vacía",
@@ -99,8 +144,9 @@ struct HomeView: View {
             } else {
                 HStack(spacing: 10) {
                     ActionButton(title: "＋ Crear tema", primary: true) { showCreate = true }
-                    ActionButton(title: "♫ Convertidores VAG") { path.append(.vag) }
+                    ActionButton(title: "⤓ Importar PKG") { showImport = true }
                 }
+                ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
                 SectionTitle("MIS TEMAS")
                 Text("\(library.entries.count) " + settings.tr(library.entries.count == 1 ? "tema guardado" : "temas guardados"))
                     .font(.system(size: 12)).foregroundStyle(settings.muted)
@@ -117,7 +163,7 @@ struct HomeView: View {
         }
         .navigationTitle("PS4 Theme Studio")
         .navigationBarTitleDisplayMode(.inline)
-        .studioMenu(path: $path, showCreate: $showCreate)
+        .studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport)
         .onAppear { library.reload() }
         .alert(settings.tr("Cambiar nombre del tema"), isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField(settings.tr("Nombre del tema"), text: $renameText)

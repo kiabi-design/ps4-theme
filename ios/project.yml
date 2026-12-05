@@ -24,6 +24,8 @@ targets:
       - path: ../core
         excludes:
           - CMakeLists.txt
+    dependencies:
+      - sdk: libz.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.ps4themestudio
@@ -35,6 +37,7 @@ targets:
           - $(SRCROOT)/../core/at9
           - $(SRCROOT)/../core/kvag
           - $(SRCROOT)/../core/vag
+          - $(SRCROOT)/../core/import
         TARGETED_DEVICE_FAMILY: "1,2"
         ARCHS: arm64
         GENERATE_INFOPLIST_FILE: NO

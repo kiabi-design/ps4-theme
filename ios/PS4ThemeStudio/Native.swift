@@ -65,6 +65,11 @@ enum Native {
         take(ps4ts_build_pkg_candidate(root, outerPfs, output, contentId))
     }
 
+    /// passcode nil = default (32 zeros, the fake-PKG scheme used by the builder).
+    static func importPkg(pkg: String, dest: String, passcode: String? = nil) -> NativeResult {
+        take(ps4ts_import_pkg(pkg, dest, passcode))
+    }
+
     static func convertKvagToAt9(input: String, output: String, bitrate: Int, loop: Bool) -> NativeResult {
         take(ps4ts_convert_kvag_to_at9(input, output, Int32(bitrate), loop ? 1 : 0))
     }

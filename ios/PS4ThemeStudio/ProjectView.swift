@@ -14,6 +14,11 @@ struct ProjectView: View {
     @State private var themeColor = 0
     @State private var colors: [String: Color] = [:]
     @State private var open: Set<String> = ["backgrounds", "build"]
+    @State private var iconStyle: IconStyle = .glass
+    @State private var overwriteIcons = false
+    @State private var previewFile: URL?
+    @State private var previewHTML: String?
+    @State private var showPreview = false
 
     init(url: URL) { _project = StateObject(wrappedValue: ThemeProject(url: url)) }
 
@@ -26,10 +31,7 @@ struct ProjectView: View {
         ("functionscreen-dimmer", "Oscurecimiento de funciones", "Filtro de color sobre la pantalla de funciones", "#00000000"),
         ("titlename-dimmer", "Oscurecimiento del título", "Filtro detrás del nombre de la aplicación", "#00000000"),
     ]
-    private static let systemColors = [
-        "Azul (predeterminado)", "Rosa", "Rojo", "Azul marino",
-        "Gris oscuro", "Dorado", "Azul acero claro", "Morado",
-    ]
+    private static let systemColors = SystemColors.names
 
     var body: some View {
         StudioPage {
@@ -63,6 +65,21 @@ struct ProjectView: View {
                     }
                 }
                 Text(settings.tr("Los seis campos de color usan ARGB (#AARRGGBB): AA controla la transparencia y RR/GG/BB los canales rojo, verde y azul. Los cambios se guardan en theme.xml y se incluyen al generar el tema."))
+                    .font(.system(size: 10)).foregroundStyle(settings.muted)
+            }
+            section("autoicons", "ICONOS AUTOMÁTICOS", "Genera iconos que combinan con el fondo principal") {
+                Picker("", selection: $iconStyle) {
+                    ForEach(IconStyle.allCases) { Text(settings.tr($0.title)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle(settings.tr("Reemplazar iconos existentes"), isOn: $overwriteIcons)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(settings.text)
+                HStack(spacing: 10) {
+                    ActionButton(title: "Iconos de funciones", disabled: project.busy) { generateIcons(.functions) }
+                    ActionButton(title: "Iconos de contenido", disabled: project.busy) { generateIcons(.content) }
+                }
+                ActionButton(title: "Generar todos los iconos", primary: true, disabled: project.busy) { generateIcons(.all) }
+                Text(settings.tr("Los colores se calculan a partir del fondo principal. Los iconos se guardan en los tamaños que exige el tema (incluidas las variantes 4K y glow)."))
                     .font(.system(size: 10)).foregroundStyle(settings.muted)
             }
             section("functions", "ICONOS DE FUNCIONES", "Toca directamente un icono de funciones para sustituir su imagen.") {
@@ -114,6 +131,14 @@ struct ProjectView: View {
                 }
                 ActionButton(title: "2 · Generar GP4 (opcional)", disabled: project.busy) { buildGp4() }
                 ActionButton(title: "3 · Generar PKG", primary: true, disabled: project.busy) { buildPkg() }
+                ActionButton(title: "4 · Vista previa HTML", disabled: project.busy) { buildPreview() }
+                if let file = previewFile, previewHTML != nil {
+                    HStack(spacing: 10) {
+                        ActionButton(title: "Ver vista previa") { showPreview = true }
+                        ShareLink(item: file) { Label(settings.tr("Enviar HTML"), systemImage: "square.and.arrow.up") }
+                            .buttonStyle(StudioButtonStyle(settings: settings))
+                    }
+                }
                 if project.busy { HStack { ProgressView(); Text(settings.tr("No cierres la aplicación.")).foregroundStyle(settings.muted).font(.system(size: 12)) } }
                 if let pkg = project.lastPkg {
                     Text(pkg.lastPathComponent).font(.system(size: 12, weight: .bold)).foregroundStyle(settings.text)
@@ -136,6 +161,11 @@ struct ProjectView: View {
         } message: { Text(settings.tr(message ?? "")) }
         .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio, .mp3, .mpeg4Audio, .wav, .item]) { handleAudio($0) }
         .onAppear(perform: loadValues)
+        .sheet(isPresented: $showPreview) {
+            if let file = previewFile, let html = previewHTML {
+                PreviewSheet(html: html, file: file).environmentObject(settings)
+            }
+        }
     }
 
     // MARK: Building blocks
@@ -239,6 +269,37 @@ struct ProjectView: View {
             do {
                 let url = try p.buildPkg()
                 await MainActor.run { p.lastPkg = url; p.busy = false; message = "PKG generado" }
+            } catch {
+                await MainActor.run { p.busy = false; message = error.localizedDescription }
+            }
+        }
+    }
+
+    private func generateIcons(_ scope: IconScope) {
+        project.busy = true
+        let p = project, style = iconStyle, overwrite = overwriteIcons
+        Task.detached(priority: .userInitiated) {
+            do {
+                let n = try IconGenerator.generate(for: p, scope: scope, style: style, overwrite: overwrite)
+                await MainActor.run {
+                    p.busy = false
+                    message = n == 0 ? "No hay iconos nuevos que generar. Activa «Reemplazar iconos existentes»." : "Iconos generados: \(n)"
+                }
+            } catch {
+                await MainActor.run { p.busy = false; message = error.localizedDescription }
+            }
+        }
+    }
+
+    private func buildPreview() {
+        project.busy = true
+        let p = project, s = settings
+        Task.detached(priority: .userInitiated) {
+            do {
+                let (file, html) = try PreviewBuilder.write(project: p, settings: s)
+                await MainActor.run {
+                    p.busy = false; previewFile = file; previewHTML = html; showPreview = true
+                }
             } catch {
                 await MainActor.run { p.busy = false; message = error.localizedDescription }
             }

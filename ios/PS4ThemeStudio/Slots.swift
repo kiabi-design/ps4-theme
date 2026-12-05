@@ -68,3 +68,11 @@ struct SoundSlot: Identifiable, Hashable {
         SoundSlot(id: "cancel", title: "Cancelar / regresar", outputName: "se_cancel.vag", isHomeMusic: false),
     ]
 }
+
+/// Names of the 8 PS4 system colors (<themecolor>0..7</themecolor>); Spanish source strings.
+enum SystemColors {
+    static let names = [
+        "Azul (predeterminado)", "Rosa", "Rojo", "Azul marino",
+        "Gris oscuro", "Dorado", "Azul acero claro", "Morado",
+    ]
+}

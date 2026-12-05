@@ -11,13 +11,14 @@ enum Storage {
     static var projectsDir: URL { root.appendingPathComponent("theme files", isDirectory: true) }
     static var pkgDir: URL { root.appendingPathComponent("PKG Themes", isDirectory: true) }
     static var gp4Dir: URL { root.appendingPathComponent("GP4 Theme Files", isDirectory: true) }
+    static var previewDir: URL { root.appendingPathComponent("Theme Previews", isDirectory: true) }
     static var vagRoot: URL { root.appendingPathComponent("VAG Files", isDirectory: true) }
     static var vagMusicDir: URL { vagRoot.appendingPathComponent("VAG Music Theme", isDirectory: true) }
     static var vagNavDir: URL { vagRoot.appendingPathComponent("VAG Navigation", isDirectory: true) }
     static var appSettingsDir: URL { root.appendingPathComponent(".app-settings", isDirectory: true) }
 
     static func ensure() {
-        for u in [root, projectsDir, pkgDir, gp4Dir, vagMusicDir, vagNavDir] {
+        for u in [root, projectsDir, pkgDir, gp4Dir, previewDir, vagMusicDir, vagNavDir] {
             try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         }
     }
@@ -219,11 +220,11 @@ final class ThemeProject: ObservableObject, Identifiable {
     }
 
     // MARK: Images
-    func setImage(_ image: UIImage, slot: ThemeSlot) throws {
+    func setImage(_ image: UIImage, altImage: UIImage? = nil, slot: ThemeSlot) throws {
         let primary = try ImageRender.png(image, width: slot.width, height: slot.height, fit: slot.fit)
         try write(primary, to: slot.primaryPath, width: slot.width, height: slot.height)
         if let alt = slot.altPath {
-            let data = try ImageRender.png(image, width: slot.altWidth, height: slot.altHeight, fit: slot.fit)
+            let data = try ImageRender.png(altImage ?? image, width: slot.altWidth, height: slot.altHeight, fit: slot.fit)
             try write(data, to: alt, width: slot.altWidth, height: slot.altHeight)
         }
         bump()
@@ -247,6 +248,14 @@ final class ThemeProject: ObservableObject, Identifiable {
 
     func thumbnail(slot: ThemeSlot) -> UIImage? {
         UIImage(contentsOfFile: file(slot.primaryPath).path)
+    }
+
+    /// Home-screen wallpaper of the project, if configured.
+    func homeWallpaper() -> UIImage? {
+        for rel in ["texture/background/homescreen.png", "texture/background/background_home.png"] where exists(rel) {
+            if let img = UIImage(contentsOfFile: file(rel).path) { return img }
+        }
+        return nil
     }
 
     /// icon0.png (512x512) and pic1.png (1920x1080) are derived from the home background.
@@ -350,5 +359,55 @@ final class ThemeProject: ObservableObject, Identifiable {
         let report = r.message
         DispatchQueue.main.async { self.log = report }
         return out
+    }
+
+    // MARK: Import PKG
+    struct ImportResult { let url: URL; let name: String; let files: Int }
+
+    /// Extracts a fake/debug theme PKG into a new project folder.
+    static func importPkg(from pkg: URL) throws -> ImportResult {
+        Storage.ensure()
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent("pkg_import_\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tmp) }
+        let raw = Native.importPkg(pkg: pkg.path, dest: tmp.path)
+        try raw.throwIfFailed()
+
+        var info: [String: String] = [:]
+        for part in raw.message.split(separator: "|") {
+            if let eq = part.firstIndex(of: "=") { info[String(part[..<eq])] = String(part[part.index(after: eq)...]) }
+        }
+        guard info["themexml"] == "1" else {
+            throw ThemeError.message("El PKG no contiene theme.xml: no parece un tema estático.")
+        }
+
+        var base = (info["title"]?.isEmpty == false ? info["title"]! : pkg.deletingPathExtension().lastPathComponent)
+        base = base.replacingOccurrences(of: "[^A-Za-z0-9 _.-]+", with: "-", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " .-"))
+        if base.isEmpty { base = "Imported theme" }
+        base = String(base.prefix(56))
+        var name = base, n = 2
+        while fm.fileExists(atPath: Storage.projectsDir.appendingPathComponent(name).path) { name = "\(base) \(n)"; n += 1 }
+
+        let dest = Storage.projectsDir.appendingPathComponent(name, isDirectory: true)
+        try fm.moveItem(at: tmp, to: dest)
+        do {
+            for d in ["sce_sys", "sound", "texture/background", "texture/function_icon", "texture/content_icon"] {
+                try fm.createDirectory(at: dest.appendingPathComponent(d), withIntermediateDirectories: true)
+            }
+            let p = ThemeProject(url: dest)
+            p.title = info["title"]?.isEmpty == false ? info["title"]! : name
+            let tid = info["titleId"] ?? ""
+            p.titleId = Validation.isValidTitleId(tid) ? tid : "CUSA00000"
+            let cid = info["contentId"] ?? ""
+            p.contentId = Validation.isValidContentId(cid, titleId: p.titleId)
+                ? cid : Validation.suggestedContentId(titleId: p.titleId, themeName: name)
+            try p.saveManifest()
+            return ImportResult(url: dest, name: name, files: Int(info["files"] ?? "") ?? 0)
+        } catch {
+            try? fm.removeItem(at: dest)
+            throw error
+        }
     }
 }

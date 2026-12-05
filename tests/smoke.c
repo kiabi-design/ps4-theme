@@ -18,6 +18,11 @@ int main(int argc, char **argv) {
     if (!run("gp4", ps4ts_generate_gp4(root, gp4, cid))) return 1;
     if (!run("outer", ps4ts_build_outer_pfs(root, outer, cid))) return 1;
     if (!run("pkg", ps4ts_build_pkg_candidate(root, outer, pkg, cid))) return 1;
+    {   /* import the PKG we just built and let the shell script diff the result */
+        char imp[1024];
+        snprintf(imp, sizeof imp, "%s/imported", out);
+        if (!run("import", ps4ts_import_pkg(pkg, imp, NULL))) return 1;
+    }
     if (argc > 3) { /* audio: argv[3] = raw PCM16LE stereo 44.1 kHz */
         char kvag[1024], at9[1024], vagp[1024];
         snprintf(kvag, sizeof kvag, "%s/m.kvag", out);
