@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
       - run: pip install pillow
-      - run: tests/run_smoke.sh
+      - run: bash tests/run_smoke.sh
 
   ipa:
     name: Build IPA (macOS)
