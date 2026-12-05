@@ -1,4 +1,3 @@
-
 name: Build unsigned IPA
 
 on:
@@ -12,12 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
       - run: pip install pillow
-      - run: bash tests/run_smoke.sh
+      - run: tests/run_smoke.sh
 
   ipa:
     name: Build IPA (macOS)
-    runs-on: macos-latest
+    runs-on: macos-14
     needs: core-smoke
     steps:
       - uses: actions/checkout@v4
