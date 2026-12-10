@@ -13,6 +13,7 @@ enum IconScope { case functions, content, all }
 struct WallpaperColors {
     let accent: UIColor     // vivid color used for tiles and glow
     let deep: UIColor       // darker companion for gradients
+    var neutral = false     // true for black / white / gray wallpapers (no reliable hue)
 }
 
 /// Generates function/content icons that match the wallpaper (SF Symbols over wallpaper-derived tiles).
@@ -29,6 +30,8 @@ enum IconGenerator {
     ]
 
     // MARK: Wallpaper analysis
+    static let neutralAccent = UIColor(red: 0.80, green: 0.84, blue: 0.92, alpha: 1)
+
     static func analyze(_ image: UIImage) -> WallpaperColors {
         let side = 24
         var px = [UInt8](repeating: 0, count: side * side * 4)
@@ -47,23 +50,33 @@ enum IconGenerator {
             var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             c.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
             avgB += b
-            let w = s * s * max(b, 0.15)           // vivid pixels dominate
+            // Near-black and grayish pixels have a meaningless hue (noise): skip them.
+            guard s > 0.28, b > 0.30 else { continue }
+            let w = s * s * b * b
             wSum += w; sSum += s * w; bSum += b * w
             hx += cos(h * 2 * .pi) * w; hy += sin(h * 2 * .pi) * w
         }
         avgB /= CGFloat(side * side)
-        let accent: UIColor
-        if wSum > 0.5 {
-            var hue = atan2(hy, hx) / (2 * .pi); if hue < 0 { hue += 1 }
-            accent = UIColor(hue: hue, saturation: min(1, max(0.5, sSum / wSum)),
-                             brightness: min(1, max(0.8, bSum / wSum + 0.2)), alpha: 1)
-        } else {                                   // grayscale wallpaper
-            accent = UIColor(red: 0.35, green: 0.72, blue: 1.0, alpha: 1)
+        // Fewer than ~3% clearly colored pixels -> treat the wallpaper as neutral.
+        guard wSum > 5 else {
+            return WallpaperColors(accent: neutralAccent, deep: UIColor(white: 0.12, alpha: 1), neutral: true)
         }
+        var hue = atan2(hy, hx) / (2 * .pi); if hue < 0 { hue += 1 }
+        let accent = UIColor(hue: hue, saturation: min(1, max(0.5, sSum / wSum)),
+                             brightness: min(1, max(0.8, bSum / wSum + 0.2)), alpha: 1)
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         accent.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         let deep = UIColor(hue: h, saturation: min(1, s + 0.1), brightness: max(0.18, min(0.45, avgB * 0.7)), alpha: 1)
         return WallpaperColors(accent: accent, deep: deep)
+    }
+
+    /// Wallpaper colors, or the user's own icon color (with a darker companion) when `override` is set.
+    static func colors(for wallpaper: UIImage, override: UIColor?) -> WallpaperColors {
+        guard let override else { return analyze(wallpaper) }
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        override.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        let deep = UIColor(hue: h, saturation: s, brightness: max(0.08, b * 0.3), alpha: 1)
+        return WallpaperColors(accent: override, deep: deep)
     }
 
     private static func blurred(_ image: UIImage) -> UIImage {
@@ -158,11 +171,12 @@ enum IconGenerator {
     // MARK: Project integration
     /// Returns the number of icons written.
     @discardableResult
-    static func generate(for project: ThemeProject, scope: IconScope, style: IconStyle, overwrite: Bool) throws -> Int {
+    static func generate(for project: ThemeProject, scope: IconScope, style: IconStyle, overwrite: Bool,
+                         accent: UIColor? = nil) throws -> Int {
         guard let wallpaper = project.homeWallpaper() else {
             throw ThemeError.message("Configura primero el fondo del menú principal.")
         }
-        let colors = analyze(wallpaper)
+        let colors = colors(for: wallpaper, override: accent)
         var count = 0
         if scope == .functions || scope == .all {
             for slot in ThemeSlot.functionIcons where overwrite || !project.exists(slot.primaryPath) {

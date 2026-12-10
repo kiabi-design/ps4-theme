@@ -89,6 +89,8 @@ enum Extra {
             "Soltar vista previa": "Открепить превью",
             "Deshacer colores automáticos": "Отменить авто-цвета",
             "Contraste del texto": "Контраст текста",
+            "Color propio para los iconos": "Свой цвет для иконок",
+            "Color de los iconos": "Цвет иконок",
         ],
         "en": [
             "Nombre del tema": "Theme name",
@@ -175,6 +177,8 @@ enum Extra {
             "Soltar vista previa": "Unpin preview",
             "Deshacer colores automáticos": "Undo automatic colors",
             "Contraste del texto": "Text contrast",
+            "Color propio para los iconos": "Custom icon color",
+            "Color de los iconos": "Icon color",
         ],
     ]
 }

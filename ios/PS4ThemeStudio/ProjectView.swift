@@ -15,7 +15,9 @@ struct ProjectView: View {
     @State private var colors: [String: Color] = [:]
     @State private var open: Set<String> = ["backgrounds", "build"]
     @State private var iconStyle: IconStyle = .glass
-    @State private var overwriteIcons = false
+    @State private var overwriteIcons = true
+    @State private var customIconColor = false
+    @State private var iconColor = Color(red: 0.35, green: 0.72, blue: 1.0)
     @State private var previewFile: URL?
     @State private var previewHTML: String?
     @State private var showPreview = false
@@ -97,6 +99,12 @@ struct ProjectView: View {
                     ForEach(IconStyle.allCases) { Text(settings.tr($0.title)).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                Toggle(settings.tr("Color propio para los iconos"), isOn: $customIconColor)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(settings.text)
+                if customIconColor {
+                    ColorPicker(settings.tr("Color de los iconos"), selection: $iconColor, supportsOpacity: false)
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(settings.text)
+                }
                 Toggle(settings.tr("Reemplazar iconos existentes"), isOn: $overwriteIcons)
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(settings.text)
                 HStack(spacing: 10) {
@@ -341,9 +349,10 @@ struct ProjectView: View {
     private func generateIcons(_ scope: IconScope) {
         project.busy = true
         let p = project, style = iconStyle, overwrite = overwriteIcons
+        let tint: UIColor? = customIconColor ? UIColor(iconColor) : nil
         Task.detached(priority: .userInitiated) {
             do {
-                let n = try IconGenerator.generate(for: p, scope: scope, style: style, overwrite: overwrite)
+                let n = try IconGenerator.generate(for: p, scope: scope, style: style, overwrite: overwrite, accent: tint)
                 await MainActor.run {
                     p.busy = false
                     message = n == 0 ? "No hay iconos nuevos que generar. Activa «Reemplazar iconos existentes»." : "Iconos generados: \(n)"

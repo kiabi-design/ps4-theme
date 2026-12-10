@@ -98,7 +98,8 @@ enum ColorSmarts {
         s.textContrast = contrast(textLum, darkText ? textBG : top * (1 - aTop))
 
         // Focus color: wallpaper accent, pushed away from the tile-row background until 3:1.
-        let accent = IconGenerator.analyze(image).accent
+        let analysis = IconGenerator.analyze(image)
+        let accent = analysis.neutral ? UIColor(red: 0.35, green: 0.72, blue: 1.0, alpha: 1) : analysis.accent
         var h: CGFloat = 0, sat: CGFloat = 0, br: CGFloat = 0, al: CGFloat = 0
         accent.getHue(&h, saturation: &sat, brightness: &br, alpha: &al)
         var focus = accent
