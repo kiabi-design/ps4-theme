@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 /// Theme editor (Android "openProject" page): backgrounds, colors, icons, audio, identity and build.
 struct ProjectView: View {
     @EnvironmentObject var settings: ThemeSettings
+    @EnvironmentObject var ps4: PS4Connection
     @StateObject private var project: ThemeProject
     @State private var message: String?
     @State private var bitrate = 144
@@ -24,6 +25,7 @@ struct ProjectView: View {
     @State private var pinPreview = false
     @State private var previousColors: [(String, String)]?
     @State private var autoSummary: String?
+    @State private var builtRevision = -1      // project.revision of the last PKG build
 
     init(url: URL) { _project = StateObject(wrappedValue: ThemeProject(url: url)) }
 
@@ -165,6 +167,11 @@ struct ProjectView: View {
                 ActionButton(title: "2 · Generar GP4 (opcional)", disabled: project.busy) { buildGp4() }
                 ActionButton(title: "3 · Generar PKG", primary: true, disabled: project.busy) { buildPkg() }
                 ActionButton(title: "4 · Vista previa HTML", disabled: project.busy) { buildPreview() }
+                if ps4.isConnected {
+                    ActionButton(title: "5 · Instalar en la PS4", primary: true, disabled: project.busy || ps4.installing) { installOnPS4() }
+                    Text(settings.tr("PS4 conectada") + " · " + ps4.host)
+                        .font(.system(size: 11)).foregroundStyle(settings.accent)
+                }
                 if let file = previewFile, previewHTML != nil {
                     HStack(spacing: 10) {
                         ActionButton(title: "Ver vista previa") { showPreview = true }
@@ -309,11 +316,35 @@ struct ProjectView: View {
     private func buildPkg() {
         project.busy = true
         project.log = ""
-        let p = project
+        let p = project, rev = project.revision
         Task.detached(priority: .userInitiated) {
             do {
                 let url = try p.buildPkg()
-                await MainActor.run { p.lastPkg = url; p.busy = false; message = "PKG generado" }
+                await MainActor.run { p.lastPkg = url; builtRevision = rev; p.busy = false; message = "PKG generado" }
+            } catch {
+                await MainActor.run { p.busy = false; message = error.localizedDescription }
+            }
+        }
+    }
+
+    /// Builds the PKG if the theme changed since the last build, then sends it to the connected PS4.
+    private func installOnPS4() {
+        project.busy = true
+        project.log = ""
+        let p = project, rev = project.revision, connection = ps4
+        let reusable = builtRevision == rev ? p.lastPkg : nil
+        Task {
+            do {
+                let pkg: URL
+                if let r = reusable, FileManager.default.fileExists(atPath: r.path) {
+                    pkg = r
+                } else {
+                    let fresh = try await Task.detached(priority: .userInitiated) { try p.buildPkg() }.value
+                    await MainActor.run { p.lastPkg = fresh; builtRevision = rev }
+                    pkg = fresh
+                }
+                let text = try await connection.install(pkg: pkg)
+                await MainActor.run { p.busy = false; message = text }
             } catch {
                 await MainActor.run { p.busy = false; message = error.localizedDescription }
             }

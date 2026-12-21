@@ -5,6 +5,7 @@ enum Route: Hashable {
     case project(URL)
     case settings
     case vag
+    case ps4
 }
 
 /// Root navigation: Home -> project editor / settings / VAG converters (same pages as the Android app).
@@ -27,6 +28,7 @@ struct RootView: View {
                     case .project(let url): ProjectView(url: url).studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
                     case .settings: SettingsView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
                     case .vag: VagConvertersView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
+                    case .ps4: PS4ConnectView().studioMenu(path: $path, showCreate: $showCreate, showImport: $showImport, showPhoto: $showPhoto)
                     }
                 }
         }
@@ -111,6 +113,7 @@ struct StudioMenuModifier: ViewModifier {
                     Button { path = []; showPhoto = true } label: { Text(settings.tr("✨  Tema desde una foto")) }
                     Button { path = []; showImport = true } label: { Text(settings.tr("⤓  Importar PKG")) }
                     Button { path = [.vag] } label: { Text(settings.tr("♫  Convertidores VAG")) }
+                    Button { path = [.ps4] } label: { Text(settings.tr("📡  Conectar con la PS4")) }
                     Button { path = [.settings] } label: { Text(settings.tr("⚙  Configuración")) }
                 } label: {
                     Text(settings.tr("☰ Menú")).font(.system(size: 14, weight: .bold))
@@ -148,6 +151,7 @@ struct HomeView: View {
                 ActionButton(title: "＋  Crear tema") { showCreate = true }
                 ActionButton(title: "⤓  Importar PKG") { showImport = true }
                 ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
+                PS4HomeButton { path.append(.ps4) }
                 ActionButton(title: "↻  Recargar temas") { library.reload() }
                 InfoCard(title: "Tu galería está vacía",
                          text: "Crea tu primer tema estático o prepara archivos de audio para tus temas.")
@@ -158,6 +162,7 @@ struct HomeView: View {
                     ActionButton(title: "⤓ Importar PKG") { showImport = true }
                 }
                 ActionButton(title: "♫  Convertidores VAG") { path.append(.vag) }
+                PS4HomeButton { path.append(.ps4) }
                 SectionTitle("MIS TEMAS")
                 Text("\(library.entries.count) " + settings.tr(library.entries.count == 1 ? "tema guardado" : "temas guardados"))
                     .font(.system(size: 12)).foregroundStyle(settings.muted)

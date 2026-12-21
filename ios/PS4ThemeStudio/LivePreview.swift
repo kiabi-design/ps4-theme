@@ -4,6 +4,7 @@ import SwiftUI
 /// Re-reads the project whenever `project.revision` changes, so every edit shows up immediately.
 struct LivePreview: View {
     @EnvironmentObject var settings: ThemeSettings
+    @EnvironmentObject var ps4: PS4Connection
     @ObservedObject var project: ThemeProject
     var compact = false
 
@@ -11,6 +12,27 @@ struct LivePreview: View {
     @State private var focus = 0
     @State private var assets = Assets()
     @State private var colors = Colors()
+
+    /// One tile of the content row: a themed system icon or an app installed on the connected PS4.
+    private enum Tile {
+        case system(ThemeSlot)
+        case app(PS4App)
+
+        var id: String {
+            switch self {
+            case .system(let s): return "s_" + s.key
+            case .app(let a): return "a_" + a.titleId
+            }
+        }
+    }
+
+    /// Installed PS4 apps first (like the real home screen), then the system tiles that the theme changes.
+    private var tiles: [Tile] {
+        var t: [Tile] = []
+        if ps4.isConnected && ps4.showInPreview { t += ps4.apps.map { Tile.app($0) } }
+        t += ThemeSlot.contentIcons.map { Tile.system($0) }
+        return t
+    }
 
     struct Assets {
         var home: UIImage?
@@ -36,6 +58,11 @@ struct LivePreview: View {
             }
             .pickerStyle(.segmented)
 
+            if ps4.isConnected && !ps4.apps.isEmpty && !compact {
+                Toggle(settings.tr("Mostrar las apps de la PS4"), isOn: $ps4.showInPreview)
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(settings.text)
+            }
+
             Color.clear
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .overlay(
@@ -53,6 +80,9 @@ struct LivePreview: View {
         }
         .onAppear(perform: reload)
         .onChange(of: project.revision) { _ in reload() }
+        .onChange(of: ps4.apps.count) { _ in focus = 0 }
+        .onChange(of: ps4.isConnected) { _ in focus = 0 }
+        .onChange(of: ps4.showInPreview) { _ in focus = 0 }
     }
 
     // MARK: Stage
@@ -70,7 +100,13 @@ struct LivePreview: View {
     }
 
     private func home(_ u: CGFloat) -> some View {
-        let name = settings.tr(ThemeSlot.contentIcons[min(focus, ThemeSlot.contentIcons.count - 1)].title)
+        let list = tiles
+        let current = list[min(focus, list.count - 1)]
+        let name: String
+        switch current {
+        case .system(let slot): name = settings.tr(slot.title)
+        case .app(let app): name = app.title
+        }
         return ZStack(alignment: .topLeading) {
             wallpaperView(assets.home, fallback: [Color(argb: 0xFF10162B), Color(argb: 0xFF05060C)])
             Rectangle().fill(colors.homeDim).frame(height: 56.25 * u * 0.46)
@@ -87,19 +123,30 @@ struct LivePreview: View {
             }
             .padding(.leading, 4 * u).padding(.top, 2.2 * u)
 
-            HStack(alignment: .bottom, spacing: 1.1 * u) {
-                ForEach(Array(ThemeSlot.contentIcons.enumerated()), id: \.offset) { i, slot in
-                    let focused = i == focus
-                    iconView(assets.contentIcons[slot.key], size: focused ? 11.8 * u : 8.6 * u, radius: 1.3 * u, fit: false)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 1.3 * u)
-                                .stroke(focused ? colors.focus : .clear, lineWidth: 0.35 * u))
-                        .shadow(color: focused ? colors.focus.opacity(0.9) : .clear, radius: 2.4 * u)
-                        .opacity(focused ? 1 : 0.92)
-                        .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { focus = i } }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .bottom, spacing: 1.1 * u) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, tile in
+                            let focused = i == focus
+                            tileIcon(tile, size: focused ? 11.8 * u : 8.6 * u, u: u)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 1.3 * u)
+                                        .stroke(focused ? colors.focus : .clear, lineWidth: 0.35 * u))
+                                .shadow(color: focused ? colors.focus.opacity(0.9) : .clear, radius: 2.4 * u)
+                                .opacity(focused ? 1 : 0.92)
+                                .id(tile.id)
+                                .onTapGesture { withAnimation(.easeOut(duration: 0.12)) { focus = i } }
+                        }
+                    }
+                    .padding(.horizontal, 4 * u).padding(.vertical, 3 * u)
+                }
+                .onChange(of: focus) { f in
+                    guard f < list.count else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(list[f].id, anchor: .center) }
                 }
             }
-            .padding(.leading, 4 * u).padding(.top, 17 * u)
+            .frame(height: 17.8 * u)
+            .padding(.top, 14 * u)
 
             ZStack(alignment: .leading) {
                 Rectangle().fill(colors.titleDim)
@@ -125,6 +172,15 @@ struct LivePreview: View {
                 }
             }
             .padding(.horizontal, 8 * u).padding(.top, 5 * u)
+        }
+    }
+
+    /// Installed apps get exactly the same rounded corners as the themed system icons.
+    @ViewBuilder
+    private func tileIcon(_ tile: Tile, size: CGFloat, u: CGFloat) -> some View {
+        switch tile {
+        case .system(let slot): iconView(assets.contentIcons[slot.key], size: size, radius: 1.3 * u, fit: false)
+        case .app(let app): iconView(app.icon, size: size, radius: 1.3 * u, fit: false)
         }
     }
 

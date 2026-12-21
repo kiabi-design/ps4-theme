@@ -16,6 +16,9 @@
     <key>LSSupportsOpeningDocumentsInPlace</key><true/>
     <key>UILaunchScreen</key><dict/>
     <key>NSPhotoLibraryUsageDescription</key><string>Выбор изображений для темы PS4.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Поиск PS4 в домашней сети, чтение списка приложений и отправка темы на консоль.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>UISupportedInterfaceOrientations</key>
     <array><string>UIInterfaceOrientationPortrait</string></array>
     <key>UISupportedInterfaceOrientations~ipad</key>

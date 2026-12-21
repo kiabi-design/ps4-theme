@@ -3,7 +3,10 @@ import Foundation
 /// Strings that exist only in the iOS port (Spanish source key -> translation).
 /// Languages without an entry fall back to English, then to the Spanish key.
 enum Extra {
-    static let tables: [String: [String: String]] = [
+    /// iOS-only strings plus the PS4 connection strings (PS4Strings.swift).
+    static let tables: [String: [String: String]] = baseTables.merging(PS4Strings.tables) { $0.merging($1) { _, new in new } }
+
+    private static let baseTables: [String: [String: String]] = [
         "ru": [
             "Nombre del tema": "Название темы",
             "La aplicación creará una carpeta con este nombre dentro de Theme Studio Files/theme files/.": "Приложение создаст папку с этим именем в Theme Studio Files/theme files/.",
