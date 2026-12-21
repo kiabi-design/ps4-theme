@@ -164,6 +164,7 @@ struct PS4ConnectView: View {
             }
             if !ps4.appsInfo.isEmpty {
                 Text(ps4.appsInfo).font(.system(size: 10, design: .monospaced)).foregroundStyle(settings.muted)
+                    .textSelection(.enabled)
             }
         }
     }

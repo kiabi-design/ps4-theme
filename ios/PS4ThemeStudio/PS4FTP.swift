@@ -84,6 +84,8 @@ final class FTPClient {
     let port: UInt16
     private var fd: Int32 = -1
     private var pending = [UInt8]()
+    /// Short transcript of the commands (for diagnostics shown in the app).
+    private(set) var trace: [String] = []
 
     init(host: String, port: UInt16) { self.host = host; self.port = port }
     deinit { close() }
@@ -148,7 +150,9 @@ final class FTPClient {
     private func command(_ cmd: String) throws -> (code: Int, text: String) {
         let bytes = Array((cmd + "\r\n").utf8)
         try bytes.withUnsafeBytes { try PS4Socket.sendAll(fd, $0.baseAddress!, bytes.count) }
-        return try readReply()
+        let reply = try readReply()
+        trace.append("> " + (cmd.hasPrefix("PASS") ? "PASS ***" : cmd) + "  < " + String(reply.text.prefix(70)).replacingOccurrences(of: "\n", with: " | "))
+        return reply
     }
 
     // MARK: Data channel
@@ -181,10 +185,18 @@ final class FTPClient {
     }
 
     // MARK: Operations
+    /// Lists a folder. Tries `LIST path`, then `CWD` + `LIST`, then `NLST path`, because small FTP servers differ.
     func list(_ path: String) throws -> [FTPEntry] {
+        if let r = try? listing("LIST \(path)"), !r.isEmpty { return r }
+        if directoryExists(path), let r = try? listing("LIST"), !r.isEmpty { return r }
+        if let r = try? listing("NLST \(path)"), !r.isEmpty { return r }
+        return try listing("LIST \(path)")
+    }
+
+    private func listing(_ cmd: String) throws -> [FTPEntry] {
         let dfd = try openPassive()
         defer { Darwin.close(dfd) }
-        let start = try command("LIST \(path)")
+        let start = try command(cmd)
         guard start.code == 125 || start.code == 150 else { throw ThemeError.message("No se encontró la carpeta en la PS4.") }
         let raw = try readAll(dfd, limit: 4 * 1024 * 1024)   // the server closes the data channel at EOF
         _ = try readReply()   // 226
@@ -196,8 +208,14 @@ final class FTPClient {
                 let name = String(parts[8])
                 if name == "." || name == ".." { continue }
                 out.append(FTPEntry(name: name, isDirectory: line.first == "d", size: Int(parts[4]) ?? 0))
-            } else if parts.count == 1 {          // servers that answer LIST with bare names
-                out.append(FTPEntry(name: String(parts[0]), isDirectory: false, size: 0))
+            } else if parts.count >= 6 {          // unusual `ls` flavours: the name is the last column
+                let name = String(parts[parts.count - 1])
+                if name == "." || name == ".." { continue }
+                out.append(FTPEntry(name: name, isDirectory: line.first == "d", size: 0))
+            } else if parts.count == 1 {          // servers that answer with bare names (NLST), maybe full paths
+                let name = (String(parts[0]) as NSString).lastPathComponent
+                if name == "." || name == ".." || name.isEmpty { continue }
+                out.append(FTPEntry(name: name, isDirectory: false, size: 0))
             }
         }
         return out

@@ -440,13 +440,27 @@ final class PS4Connection: ObservableObject {
             }.value
             await MainActor.run { self.apps = result.apps; self.appsInfo = result.info; self.loadingApps = false }
         } catch {
-            await MainActor.run { self.loadingApps = false; self.statusText = error.localizedDescription }
+            await MainActor.run {
+                self.loadingApps = false
+                self.appsInfo = "ERROR: " + error.localizedDescription
+            }
         }
     }
 
     private static func fetchApps(host: String, port: UInt16, progress: @escaping ([PS4App]) -> Void) throws -> (apps: [PS4App], info: String) {
-        let ftp = FTPClient(host: host, port: port)
-        try ftp.connect()
+        // Some FTP servers accept one client at a time and need a moment after the previous session: retry.
+        var ftp = FTPClient(host: host, port: port)
+        var attempt = 0
+        while true {
+            do { try ftp.connect(); break }
+            catch {
+                attempt += 1
+                if attempt >= 4 { throw error }
+                ftp.close()
+                Thread.sleep(forTimeInterval: 1.0)
+                ftp = FTPClient(host: host, port: port)
+            }
+        }
         defer { ftp.quit() }
 
         // Every installed app has a folder in /user/app and a metadata folder in appmeta; use all of them.
@@ -464,7 +478,9 @@ final class PS4Connection: ObservableObject {
                 notes.append("\(dir): \(error.localizedDescription)")
             }
         }
-        if !listed { throw ThemeError.message("No se pudo leer la lista de aplicaciones de la PS4.") }
+        if !listed {
+            throw ThemeError.message("No se pudo leer la lista de aplicaciones de la PS4. [" + ftp.trace.suffix(6).joined(separator: " // ") + "]")
+        }
 
         let cache = cacheDir
         try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
@@ -499,6 +515,7 @@ final class PS4Connection: ObservableObject {
         }
         let withIcon = apps.filter { $0.icon != nil }.count
         notes.append("ids \(apps.count), icons \(withIcon)")
+        if apps.isEmpty || withIcon == 0 { notes.append(contentsOf: ftp.trace.suffix(14)) }
         let sorted = apps.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return (sorted, notes.joined(separator: "\n"))
     }
