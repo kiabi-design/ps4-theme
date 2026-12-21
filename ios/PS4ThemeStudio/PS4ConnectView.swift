@@ -162,6 +162,9 @@ struct PS4ConnectView: View {
                 Text(settings.tr("No se encontraron aplicaciones."))
                     .font(.system(size: 12)).foregroundStyle(settings.muted)
             }
+            if !ps4.appsInfo.isEmpty {
+                Text(ps4.appsInfo).font(.system(size: 10, design: .monospaced)).foregroundStyle(settings.muted)
+            }
         }
     }
 

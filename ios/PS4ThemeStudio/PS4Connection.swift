@@ -296,6 +296,7 @@ final class PS4Connection: ObservableObject {
     @Published private(set) var host = ""
     @Published private(set) var apps: [PS4App] = []
     @Published private(set) var loadingApps = false
+    @Published private(set) var appsInfo = ""          // diagnostics: what was found where
     @Published private(set) var installing = false
     @Published private(set) var installerAvailable = false
     @Published var showInPreview = true     // show the console's apps in the live preview
@@ -437,23 +438,31 @@ final class PS4Connection: ObservableObject {
                     DispatchQueue.main.async { self.apps = partial }
                 }
             }.value
-            await MainActor.run { self.apps = result; self.loadingApps = false }
+            await MainActor.run { self.apps = result.apps; self.appsInfo = result.info; self.loadingApps = false }
         } catch {
             await MainActor.run { self.loadingApps = false; self.statusText = error.localizedDescription }
         }
     }
 
-    private static func fetchApps(host: String, port: UInt16, progress: @escaping ([PS4App]) -> Void) throws -> [PS4App] {
+    private static func fetchApps(host: String, port: UInt16, progress: @escaping ([PS4App]) -> Void) throws -> (apps: [PS4App], info: String) {
         let ftp = FTPClient(host: host, port: port)
         try ftp.connect()
         defer { ftp.quit() }
 
+        // Every installed app has a folder in /user/app and a metadata folder in appmeta; use all of them.
         var ids = Set<String>()
         var listed = false
-        for dir in ["/user/app", "/mnt/ext0/user/app"] {      // the second one exists only with extended storage
-            guard let items = try? ftp.list(dir) else { continue }
-            listed = true
-            for e in items where Validation.isValidTitleId(e.name) { ids.insert(e.name) }
+        var notes: [String] = []
+        for dir in ["/user/app", "/user/appmeta", "/system_data/priv/appmeta", "/mnt/ext0/user/app"] {
+            do {
+                let items = try ftp.list(dir)
+                listed = true
+                let matching = items.filter { $0.name.range(of: "^[A-Z0-9]{9}$", options: .regularExpression) != nil }
+                for e in matching { ids.insert(e.name) }
+                notes.append("\(dir): \(items.count)/\(matching.count)")
+            } catch {
+                notes.append("\(dir): \(error.localizedDescription)")
+            }
         }
         if !listed { throw ThemeError.message("No se pudo leer la lista de aplicaciones de la PS4.") }
 
@@ -484,12 +493,14 @@ final class PS4Connection: ObservableObject {
                     if title != nil && iconData != nil { break }
                 }
             }
-            if title == nil && iconData == nil { continue }          // not a real app
             let image = iconData.flatMap { downscale($0, maxPixel: 256) }
             apps.append(PS4App(titleId: id, title: title ?? id, icon: image))
             if n % 4 == 3 { progress(apps) }
         }
-        return apps.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        let withIcon = apps.filter { $0.icon != nil }.count
+        notes.append("ids \(apps.count), icons \(withIcon)")
+        let sorted = apps.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        return (sorted, notes.joined(separator: "\n"))
     }
 
     private static func downscale(_ data: Data, maxPixel: Int) -> UIImage? {
