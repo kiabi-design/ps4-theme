@@ -348,17 +348,21 @@ final class PS4Connection: ObservableObject {
 
         // 2) Scan the subnet.
         let found = await Task.detached(priority: .userInitiated) { LocalNetwork.scan(ports: PS4Connection.ftpPorts) }.value
+        var lastError = ""
         for candidate in found {
-            if let r = try? await Task.detached(priority: .userInitiated, operation: {
-                try PS4Connection.handshake(host: candidate.host, ports: [candidate.port])
-            }).value {
+            do {
+                let r = try await Task.detached(priority: .userInitiated, operation: {
+                    try PS4Connection.handshake(host: candidate.host, ports: [candidate.port])
+                }).value
                 await finishConnect(host: candidate.host, port: r.port, installer: r.installer)
                 return
+            } catch {
+                lastError = error.localizedDescription
             }
         }
         await failConnect(found.isEmpty
             ? "No se encontró ninguna PS4 en la red. Comprueba que el servidor FTP esté activo y que la app tenga permiso de «Red local» en los ajustes del iPhone."
-            : "Se encontró un servidor FTP, pero no es una PS4.")
+            : "Se encontró un servidor FTP, pero no es una PS4. [" + lastError + "]")
     }
 
     func disconnect() async {
@@ -395,23 +399,28 @@ final class PS4Connection: ObservableObject {
     /// Tries the FTP ports, logs in and checks that this really is a PS4 file system.
     private static func handshake(host: String, ports: [UInt16]) throws -> (port: UInt16, installer: Bool) {
         var sawFTP = false
+        var detail = ""
         for port in ports where PS4Socket.isOpen(host: host, port: port, timeout: 1.5) {
             let ftp = FTPClient(host: host, port: port)
             defer { ftp.quit() }
             do {
                 try ftp.connect()
                 sawFTP = true
-                let root = try ftp.list("/").map { $0.name }
-                if root.contains("user") || root.contains("system_data") || root.contains("data") {
+                // Accept the console if the root listing has typical PS4 folders, or if /user or /data can be entered
+                // (the LIST format of some FTP servers is not the classic one).
+                let root = (try? ftp.list("/").map { $0.name }) ?? []
+                let known = root.contains("user") || root.contains("system_data") || root.contains("data")
+                if known || ftp.directoryExists("/user") || ftp.directoryExists("/data") {
                     let installer = PS4Socket.isOpen(host: host, port: installerPort, timeout: 1.0)
                     return (port, installer)
                 }
+                detail = "\(host):\(port) /: " + root.prefix(6).joined(separator: ", ")
             } catch {
-                continue
+                detail = "\(host):\(port) " + error.localizedDescription
             }
         }
         throw ThemeError.message(sawFTP
-            ? "Hay un servidor FTP, pero no parece una PS4."
+            ? "Hay un servidor FTP, pero no parece una PS4. [" + detail + "]"
             : "No se pudo conectar con la PS4. Comprueba la IP y activa el servidor FTP de GoldHEN (puerto 2121).")
     }
 

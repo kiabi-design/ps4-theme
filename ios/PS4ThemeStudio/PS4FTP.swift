@@ -213,6 +213,12 @@ final class FTPClient {
         return data
     }
 
+    /// True when `CWD path` succeeds (works even if LIST output has an unexpected format).
+    func directoryExists(_ path: String) -> Bool {
+        guard let r = try? command("CWD \(path)") else { return false }
+        return r.code == 250
+    }
+
     func makeDirectory(_ path: String) {
         _ = try? command("MKD \(path)")   // fails harmlessly when it already exists
     }
