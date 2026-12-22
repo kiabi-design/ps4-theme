@@ -202,7 +202,8 @@ final class FTPClient {
         _ = try readReply()   // 226
         let text = String(decoding: raw, as: UTF8.self)
         var out: [FTPEntry] = []
-        for line in text.split(whereSeparator: { $0 == "\n" || $0 == "\r" }) {
+        // In Swift "\r\n" is ONE Character, so comparing with "\n" or "\r" never matches it: use isNewline.
+        for line in text.split(whereSeparator: { $0.isNewline }) {
             let parts = line.split(separator: " ", maxSplits: 8, omittingEmptySubsequences: true)
             if parts.count == 9 {
                 let name = String(parts[8])

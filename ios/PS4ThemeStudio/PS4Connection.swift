@@ -467,15 +467,22 @@ final class PS4Connection: ObservableObject {
         var ids = Set<String>()
         var listed = false
         var notes: [String] = []
-        for dir in ["/user/app", "/user/appmeta", "/system_data/priv/appmeta", "/mnt/ext0/user/app"] {
-            do {
-                let items = try ftp.list(dir)
-                listed = true
-                let matching = items.filter { $0.name.range(of: "^[A-Z0-9]{9}$", options: .regularExpression) != nil }
-                for e in matching { ids.insert(e.name) }
-                notes.append("\(dir): \(items.count)/\(matching.count)")
-            } catch {
-                notes.append("\(dir): \(error.localizedDescription)")
+        // /user/app holds what is really installed; appmeta is only a fallback (it can keep leftovers).
+        let groups = [["/user/app", "/mnt/ext0/user/app"], ["/user/appmeta", "/system_data/priv/appmeta"]]
+        for group in groups where ids.isEmpty {
+            for dir in group {
+                do {
+                    let items = try ftp.list(dir)
+                    listed = true
+                    // NPXS… are system apps (browser etc.): the theme's own tiles already represent them.
+                    let matching = items.filter {
+                        $0.name.range(of: "^[A-Z0-9]{9}$", options: .regularExpression) != nil && !$0.name.hasPrefix("NPXS")
+                    }
+                    for e in matching { ids.insert(e.name) }
+                    notes.append("\(dir): \(items.count)/\(matching.count)")
+                } catch {
+                    notes.append("\(dir): \(error.localizedDescription)")
+                }
             }
         }
         if !listed {
