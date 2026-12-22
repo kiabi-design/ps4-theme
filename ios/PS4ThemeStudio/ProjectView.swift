@@ -61,6 +61,12 @@ struct ProjectView: View {
                 }
             }
 
+            if ps4.isConnected {
+                section("ps4apps", "APPS DE LA PS4", "Juegos instalados en la consola y sus iconos") {
+                    PS4AppsPanel()
+                }
+            }
+
             section("backgrounds", "FONDOS", "Fondo principal y fondo de funciones") {
                 ForEach(ThemeSlot.backgrounds) { slotRow($0) }
                 Text(settings.tr("El icono se generará automáticamente desde el fondo principal.")).font(.system(size: 11)).foregroundStyle(settings.muted)

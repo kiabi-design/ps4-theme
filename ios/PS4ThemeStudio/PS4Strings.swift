@@ -4,6 +4,9 @@ import Foundation
 enum PS4Strings {
     static let tables: [String: [String: String]] = [
         "ru": [
+            "APPS DE LA PS4": "ПРИЛОЖЕНИЯ PS4",
+            "Juegos instalados en la consola y sus iconos": "Установленные на консоли игры и их значки",
+            "Las apps de la PS4 están dentro de cada tema, en el apartado «APPS DE LA PS4».": "Приложения PS4 находятся внутри каждой темы, в разделе «Приложения PS4».",
             "ICONOS EN LA PS4": "ЗНАЧКИ НА PS4",
             "Redondea los iconos de los juegos en la propia consola. Los originales se guardan en la PS4. Prueba primero con un juego (tócalo en la lista) y reinicia la PS4.": "Скругляет значки игр на самой консоли. Оригиналы сохраняются на PS4. Сначала попробуйте на одной игре (нажмите на неё в списке) и перезагрузите PS4.",
             "Redondear todos los iconos": "Скруглить все значки",
@@ -64,6 +67,9 @@ enum PS4Strings {
             "5 · Instalar en la PS4": "5 · Установить на PS4",
         ],
         "en": [
+            "APPS DE LA PS4": "PS4 APPS",
+            "Juegos instalados en la consola y sus iconos": "Games installed on the console and their icons",
+            "Las apps de la PS4 están dentro de cada tema, en el apartado «APPS DE LA PS4».": "The PS4 apps are inside each theme, under “PS4 apps”.",
             "ICONOS EN LA PS4": "ICONS ON THE PS4",
             "Redondea los iconos de los juegos en la propia consola. Los originales se guardan en la PS4. Prueba primero con un juego (tócalo en la lista) y reinicia la PS4.": "Rounds game icons on the console itself. Originals are kept on the PS4. Try one game first (tap it in the list) and restart the PS4.",
             "Redondear todos los iconos": "Round all icons",

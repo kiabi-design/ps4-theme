@@ -25,8 +25,7 @@ struct PS4ConnectView: View {
     @EnvironmentObject var settings: ThemeSettings
     @EnvironmentObject var ps4: PS4Connection
     @State private var ip = ""
-    @State private var chosen: PS4App?          // app tapped in the grid
-    @State private var confirmAll = false
+    @Environment(\.dismiss) private var dismiss
     @FocusState private var ipFocused: Bool
 
     var body: some View {
@@ -49,6 +48,9 @@ struct PS4ConnectView: View {
         .navigationTitle(settings.tr("PS4"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if ip.isEmpty { ip = ps4.lastHost } }
+        .onChange(of: ps4.state) { state in
+            if state == .connected { dismiss() }      // connected: back to the main menu
+        }
     }
 
     // MARK: Status
@@ -136,14 +138,26 @@ struct PS4ConnectView: View {
                              ? "Instalador remoto detectado: el tema se instalará directamente."
                              : "Instalador remoto no detectado: el PKG se copiará a /data/pkg/."))
                 .font(.system(size: 11)).foregroundStyle(ps4.installerAvailable ? settings.accent : settings.muted)
+            Text(settings.tr("Las apps de la PS4 están dentro de cada tema, en el apartado «APPS DE LA PS4»."))
+                .font(.system(size: 11)).foregroundStyle(settings.muted)
+            ActionButton(title: "Desconectar", destructive: true) {
+                Task { await ps4.disconnect() }
+            }
+        }
+    }
+}
 
-            HStack(spacing: 10) {
-                ActionButton(title: "Actualizar lista", disabled: ps4.loadingApps) {
-                    Task { await ps4.loadApps(force: true) }
-                }
-                ActionButton(title: "Desconectar", destructive: true) {
-                    Task { await ps4.disconnect() }
-                }
+/// Installed games of the connected PS4 and their icons. Shown inside the theme editor.
+struct PS4AppsPanel: View {
+    @EnvironmentObject var settings: ThemeSettings
+    @EnvironmentObject var ps4: PS4Connection
+    @State private var chosen: PS4App?          // app tapped in the grid
+    @State private var confirmAll = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ActionButton(title: "Actualizar lista", disabled: ps4.loadingApps || ps4.shaping) {
+                Task { await ps4.loadApps(force: true) }
             }
 
             iconSection
