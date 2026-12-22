@@ -299,11 +299,13 @@ final class PS4Connection: ObservableObject {
     @Published private(set) var appsInfo = ""          // diagnostics: what was found where
     @Published private(set) var installing = false
     @Published private(set) var installerAvailable = false
+    @Published var shaping = false          // icons are being rewritten on the console
+    @Published var shapeStatus = ""
     @Published var showInPreview = true     // show the console's apps in the live preview
     @Published var statusText = ""          // Spanish source string, translated by the views
     @Published var lastHost: String = UserDefaults.standard.string(forKey: PS4Connection.lastHostKey) ?? ""
 
-    private var ftpPort: UInt16 = 2121
+    var ftpPort: UInt16 = 2121
 
     var isConnected: Bool { state == .connected }
 

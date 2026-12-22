@@ -25,6 +25,8 @@ struct PS4ConnectView: View {
     @EnvironmentObject var settings: ThemeSettings
     @EnvironmentObject var ps4: PS4Connection
     @State private var ip = ""
+    @State private var chosen: PS4App?          // app tapped in the grid
+    @State private var confirmAll = false
     @FocusState private var ipFocused: Bool
 
     var body: some View {
@@ -144,6 +146,8 @@ struct PS4ConnectView: View {
                 }
             }
 
+            iconSection
+
             SectionTitle("APLICACIONES INSTALADAS")
             if ps4.loadingApps {
                 HStack(spacing: 8) {
@@ -154,7 +158,20 @@ struct PS4ConnectView: View {
             if !ps4.apps.isEmpty {
                 Text("\(ps4.apps.count)").font(.system(size: 12)).foregroundStyle(settings.muted)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 12, alignment: .top)], spacing: 14) {
-                    ForEach(ps4.apps) { app in appCell(app) }
+                    ForEach(ps4.apps) { app in
+                        Button { chosen = app } label: { appCell(app) }
+                            .buttonStyle(.plain)
+                            .disabled(ps4.shaping)
+                    }
+                }
+                .confirmationDialog(chosen?.title ?? "", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } }),
+                                    titleVisibility: .visible, presenting: chosen) { app in
+                    Button(settings.tr("Redondear este icono")) {
+                        Task { await ps4.changeIcons(ids: [app.titleId], restore: false) }
+                    }
+                    Button(settings.tr("Restaurar este icono")) {
+                        Task { await ps4.changeIcons(ids: [app.titleId], restore: true) }
+                    }
                 }
                 Text(settings.tr("Estas apps aparecen en la vista previa del editor de temas. Su icono no cambia con el tema; solo se les aplican los mismos bordes."))
                     .font(.system(size: 10)).foregroundStyle(settings.muted)
@@ -162,9 +179,45 @@ struct PS4ConnectView: View {
                 Text(settings.tr("No se encontraron aplicaciones."))
                     .font(.system(size: 12)).foregroundStyle(settings.muted)
             }
-            if !ps4.appsInfo.isEmpty {
+            if ps4.apps.isEmpty && !ps4.appsInfo.isEmpty {
                 Text(ps4.appsInfo).font(.system(size: 10, design: .monospaced)).foregroundStyle(settings.muted)
                     .textSelection(.enabled)
+            }
+        }
+    }
+
+    // MARK: Icons on the console
+
+    private var iconSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("ICONOS EN LA PS4")
+            Text(settings.tr("Redondea los iconos de los juegos en la propia consola. Los originales se guardan en la PS4. Prueba primero con un juego (tócalo en la lista) y reinicia la PS4."))
+                .font(.system(size: 11)).foregroundStyle(settings.muted)
+            ActionButton(title: "Redondear todos los iconos", primary: true,
+                         disabled: ps4.shaping || ps4.loadingApps || ps4.apps.isEmpty) { confirmAll = true }
+            ActionButton(title: "Restaurar iconos originales",
+                         disabled: ps4.shaping || ps4.loadingApps || ps4.apps.isEmpty) {
+                let ids = ps4.apps.map { $0.titleId }
+                Task { await ps4.changeIcons(ids: ids, restore: true) }
+            }
+            if ps4.shaping {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text(settings.tr("Cambiando iconos… no cierres la app.")).font(.system(size: 12)).foregroundStyle(settings.muted)
+                }
+            }
+            if !ps4.shapeStatus.isEmpty {
+                Text(ps4.shapeStatus).font(.system(size: 11, design: .monospaced)).foregroundStyle(settings.text)
+                    .textSelection(.enabled)
+                if !ps4.shaping {
+                    Text(settings.tr("Reinicia la PS4 para ver los cambios.")).font(.system(size: 11)).foregroundStyle(settings.accent)
+                }
+            }
+        }
+        .confirmationDialog(settings.tr("Redondear todos los iconos"), isPresented: $confirmAll, titleVisibility: .visible) {
+            Button(settings.tr("Redondear todos los iconos")) {
+                let ids = ps4.apps.map { $0.titleId }
+                Task { await ps4.changeIcons(ids: ids, restore: false) }
             }
         }
     }

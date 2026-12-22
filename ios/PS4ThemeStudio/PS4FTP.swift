@@ -243,17 +243,17 @@ final class FTPClient {
     }
 
     func store(_ path: String, from file: URL) throws {
+        try store(path, data: try Data(contentsOf: file))
+    }
+
+    func store(_ path: String, data: Data) throws {
         let dfd = try openPassive()
         var dataOpen = true
         defer { if dataOpen { Darwin.close(dfd) } }
         let start = try command("STOR \(path)")
         guard start.code == 125 || start.code == 150 else { throw ThemeError.message("La PS4 no permitió escribir el archivo.") }
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        while true {
-            let chunk = handle.readData(ofLength: 256 * 1024)
-            if chunk.isEmpty { break }
-            try chunk.withUnsafeBytes { try PS4Socket.sendAll(dfd, $0.baseAddress!, chunk.count) }
+        try data.withUnsafeBytes { raw in
+            if let base = raw.baseAddress { try PS4Socket.sendAll(dfd, base, data.count) }
         }
         Darwin.close(dfd)
         dataOpen = false

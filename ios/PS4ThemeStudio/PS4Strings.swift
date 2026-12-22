@@ -4,6 +4,14 @@ import Foundation
 enum PS4Strings {
     static let tables: [String: [String: String]] = [
         "ru": [
+            "ICONOS EN LA PS4": "ЗНАЧКИ НА PS4",
+            "Redondea los iconos de los juegos en la propia consola. Los originales se guardan en la PS4. Prueba primero con un juego (tócalo en la lista) y reinicia la PS4.": "Скругляет значки игр на самой консоли. Оригиналы сохраняются на PS4. Сначала попробуйте на одной игре (нажмите на неё в списке) и перезагрузите PS4.",
+            "Redondear todos los iconos": "Скруглить все значки",
+            "Restaurar iconos originales": "Вернуть оригинальные значки",
+            "Cambiando iconos… no cierres la app.": "Меняю значки… не закрывайте приложение.",
+            "Reinicia la PS4 para ver los cambios.": "Перезагрузите PS4, чтобы увидеть изменения.",
+            "Redondear este icono": "Скруглить этот значок",
+            "Restaurar este icono": "Вернуть оригинал",
             "La dirección IP no es válida.": "Неверный IP-адрес.",
             "No se pudo abrir la conexión de red.": "Не удалось открыть сетевое соединение.",
             "No se pudo conectar.": "Не удалось подключиться.",
@@ -56,6 +64,14 @@ enum PS4Strings {
             "5 · Instalar en la PS4": "5 · Установить на PS4",
         ],
         "en": [
+            "ICONOS EN LA PS4": "ICONS ON THE PS4",
+            "Redondea los iconos de los juegos en la propia consola. Los originales se guardan en la PS4. Prueba primero con un juego (tócalo en la lista) y reinicia la PS4.": "Rounds game icons on the console itself. Originals are kept on the PS4. Try one game first (tap it in the list) and restart the PS4.",
+            "Redondear todos los iconos": "Round all icons",
+            "Restaurar iconos originales": "Restore original icons",
+            "Cambiando iconos… no cierres la app.": "Changing icons… keep the app open.",
+            "Reinicia la PS4 para ver los cambios.": "Restart the PS4 to see the changes.",
+            "Redondear este icono": "Round this icon",
+            "Restaurar este icono": "Restore this icon",
             "La dirección IP no es válida.": "The IP address is not valid.",
             "No se pudo abrir la conexión de red.": "Could not open the network connection.",
             "No se pudo conectar.": "Could not connect.",
